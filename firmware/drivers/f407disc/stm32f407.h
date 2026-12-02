@@ -69,6 +69,20 @@
 #define USART_CR3_HDSEL (1u << 3)
 #define NVIC_ISER1 REG32(0xE000E104u) /* USART2 kesmesi: IRQ 38 -> bit 6 */
 
+/* SPI2 (PB13 = SCK, PB14 = MISO, PB15 = MOSI, AF5) */
+#define SPI2_CR1 REG32(0x40003800u)
+#define SPI2_SR REG32(0x40003808u)
+#define SPI2_DR REG32(0x4000380Cu)
+#define SPI_CR1_CPHA (1u << 0)
+#define SPI_CR1_CPOL (1u << 1)
+#define SPI_CR1_MSTR (1u << 2)
+#define SPI_CR1_SPE (1u << 6)
+#define SPI_CR1_SSI (1u << 8)
+#define SPI_CR1_SSM (1u << 9)
+#define SPI_SR_RXNE (1u << 0)
+#define SPI_SR_TXE (1u << 1)
+#define SPI_SR_BSY (1u << 7)
+
 /* Hata ayıklama izleme birimi: çevrim sayacı (DWT) ile süre ölçümü */
 #define DEMCR REG32(0xE000EDFCu)
 #define DWT_CTRL REG32(0xE0001000u)
