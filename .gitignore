@@ -27,6 +27,8 @@ Release/
 
 # --- Veritabanı ve loglar ---
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 *.log
 

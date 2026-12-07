@@ -27,3 +27,25 @@ Varsayılan ayar: 433,175 MHz, SF7, 125 kHz, CR 4/5, 10 dBm, eşzamanlama sözc�
 
 ## Yasal çerçeve (BTK Tablo-1, madde 15a)
 433,05-434,79 MHz, 10 mW e.r.p., görev çevrimi en fazla %10. Sürücü bandın dışına çıkan frekansı ve 10 dBm üstü gücü kabul etmez; protokol %1 görev çevrimi uygular.
+
+## Raspberry Pi 4 bağlantısı (gateway)
+Pi **kapalıyken** bağlayın (`sudo shutdown -h now`, fişi çekin). Pin numarası, 40'lı başlıktaki fiziksel sıradır (1 numara microSD tarafındaki iç köşe).
+
+| Ra-02 pini | Pi fiziksel pin | Pi adı |
+|---|---|---|
+| 3.3V | 1 | 3V3 (**2 ve 4 numaralı pinler 5 V'tur, kullanmayın**) |
+| GND | 6 | GND |
+| MOSI | 19 | GPIO10 |
+| MISO | 21 | GPIO9 |
+| SCK | 23 | GPIO11 |
+| NSS | 24 | GPIO8 (CE0) |
+| RESET | 22 | GPIO25 |
+| DIO0 | bağlanmaz | sürücü yazmaç yoklaması yapar |
+
+Yazılım hazırlığı (bir kez):
+```
+sudo raspi-config nonint do_spi 0                     # SPI'yi aç (kapatmak için: do_spi 1)
+venv/bin/pip install -r gateway/radio/requirements-pi.txt
+venv/bin/python -m gateway.radio.probe                # bağlantı testi, yayın yapmaz
+venv/bin/python -m gateway.radio.run                  # gateway (MESH_AES_KEY gerekir, anten takılı olmalı)
+```
