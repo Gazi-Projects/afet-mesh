@@ -188,7 +188,9 @@ python -m pytest gateway/tests sim/tests firmware/tests -q   # tüm testler (59)
 
 **Radyo kararı (Faz 3):** lehim gerektirmeyen Ra-02 (SX1278, 433 MHz) seçildi. Yasal çerçeve BTK Tablo-1 madde 15a: 433,05-434,79 MHz, 10 mW e.r.p., %10 görev çevrimi; sürücü gücü 10 dBm'e ve taşıyıcıyı bu banda kısıtlar. Simülasyon parametreleri 433 MHz'e göre güncellendi (TX 10 dBm, 1 m yol kaybı 25,2 dB, duyarlılık -125 dBm; menzil yaklaşık 1,3 km). SX127x sürücüsü (`firmware/drivers/sx127x/`) yazmaç düzeyinde sahte çipte test edildi (18 test); bağlantı planı [docs/kurulum/ra02-baglanti.md](docs/kurulum/ra02-baglanti.md).
 
-**Sıradaki:** iki kart arası UART denemesi, Ra-02 gelince kartta iki düğüm arası ilk LoRa mesajı ve radyo ölçümü.
+**Gerçek modülle ilk sonuçlar:** STM32 üzerinde Ra-02 sürüm yazmacı okundu (0x12, SPI2 sürücüsü `firmware/drivers/f407disc/spi.c`); `apps/loraping` ile 433,175 MHz, SF7, 10 dBm'de 4 yayının 4'ü çipte tamamlandı. Karşı alıcı henüz olmadığı için havadan alım doğrulanmadı.
+
+**Sıradaki:** ikinci Ra-02'yi Pi'ye bağlayıp STM32 ile ping/pong (`gateway/radio/pingtest.py`) ve RSSI ölçümü.
 
 ## Klasörler
 | Klasör | İçerik |
