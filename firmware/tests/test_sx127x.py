@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from conftest import BUILD, CORE, HERE, find_gcc
+from conftest import BUILD, CORE, HERE, PIC, find_gcc
 
 DRV = os.path.join(HERE, "..", "drivers", "sx127x")
 
@@ -18,7 +18,7 @@ def m():
         pytest.skip("gcc bulunamadı")
     os.makedirs(BUILD, exist_ok=True)
     out = os.path.join(BUILD, "libsx127x.dll" if os.name == "nt" else "libsx127x.so")
-    cmd = [gcc, "-shared", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", CORE, "-I", DRV, "-o", out,
+    cmd = [gcc, "-shared", *PIC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", CORE, "-I", DRV, "-o", out,
            os.path.join(DRV, "sx127x.c"), os.path.join(HERE, "sx127x_mock.c"), os.path.join(CORE, "lora_time.c"), "-lm"]
     env = dict(os.environ)
     env["PATH"] = os.path.dirname(gcc) + os.pathsep + env.get("PATH", "")

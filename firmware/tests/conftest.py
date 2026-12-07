@@ -9,6 +9,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "..", "core")
 BUILD = os.path.join(HERE, "build")
+PIC = [] if os.name == "nt" else ["-fPIC"]  # Linux (Pi, Ubuntu) paylaşımlı kütüphane için ister
 
 
 def find_gcc():
@@ -23,7 +24,7 @@ def lib():
     os.makedirs(BUILD, exist_ok=True)
     out = os.path.join(BUILD, "libafet.dll" if os.name == "nt" else "libafet.so")
     sources = sorted(glob.glob(os.path.join(CORE, "*.c")))
-    cmd = [gcc, "-shared", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", CORE, "-o", out, *sources, "-lm"]
+    cmd = [gcc, "-shared", *PIC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", CORE, "-o", out, *sources, "-lm"]
     env = dict(os.environ)
     env["PATH"] = os.path.dirname(gcc) + os.pathsep + env.get("PATH", "")  # MinGW'nin kendi DLL'leri önce bulunsun
     r = subprocess.run(cmd, capture_output=True, text=True, env=env)

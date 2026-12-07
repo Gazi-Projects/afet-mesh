@@ -1,0 +1,85 @@
+"""Gateway'i gerçek radyoyla çalıştırır:  venv/bin/python -m gateway.radio.run
+
+Anahtar MESH_AES_KEY ortam değişkeninden (32 onaltılık karakter) okunur; düğümlerle aynı olmalıdır.
+"""
+import argparse
+import os
+import time
+from collections import deque
+
+from gateway.radio.sx127x import SX127x
+from gateway.receiver.db import Database
+from gateway.receiver.service import Gateway
+from sim.lora import DutyCycle, airtime
+from sim.security import load_key
+
+
+class Link:
+    """Radyo ile Gateway servisi arası: alınanı işler, ACK ve HELLO'ları %1 yayın süresi içinde gönderir."""
+
+    def __init__(self, radio, gateway, hello_period=30.0, duty=None):
+        self.radio = radio
+        self.gateway = gateway
+        self.hello_period = hello_period
+        self.duty = duty or DutyCycle()
+        self.queue = deque(maxlen=16)
+        self.next_hello = 0.0
+        self.stats = {"rx": 0, "tx": 0, "crc_error": 0, "duty_wait": 0}
+
+    def step(self, now):
+        event = self.radio.poll()
+        if event and event[0] == "rx":
+            self.stats["rx"] += 1
+            self.queue.extend(self.gateway.on_frame(event[1], rssi=event[2]))
+        elif event and event[0] == "crc_error":
+            self.stats["crc_error"] += 1
+        if now >= self.next_hello:
+            self.queue.append(self.gateway.hello_frame())
+            self.next_hello = now + self.hello_period
+        self._send(now)
+        return event
+
+    def _send(self, now):
+        if not self.queue or self.radio.tx_busy or self.radio.channel_busy():
+            return
+        cfg = self.radio.cfg
+        duration = airtime(len(self.queue[0]), cfg.sf, cfg.bw_hz, cfg.cr - 4, cfg.preamble)
+        if not self.duty.can_send(now, duration):
+            self.stats["duty_wait"] += 1
+            return
+        if self.radio.send(self.queue.popleft()):
+            self.duty.record(now, duration)
+            self.stats["tx"] += 1
+
+
+def main():
+    from gateway.radio.hw import open_spi, pi_reset, spi_xfer
+
+    parser = argparse.ArgumentParser(description="Afet mesh gateway (LoRa)")
+    parser.add_argument("--db", default="gateway.db")
+    args = parser.parse_args()
+    if not os.environ.get("MESH_AES_KEY"):
+        raise SystemExit("MESH_AES_KEY tanımlı değil: düğümlerle ortak anahtar gerekir (.env)")
+
+    spi = open_spi()
+    radio = SX127x(spi_xfer(spi), pi_reset)
+    radio.begin()
+    radio.start_rx()
+    gateway = Gateway(Database(args.db), load_key())
+    link = Link(radio, gateway)
+    print("Gateway dinliyor (Ctrl+C ile çıkış)")
+    try:
+        while True:
+            event = link.step(time.monotonic())
+            if event and event[0] == "rx":
+                print(f"alındı: {len(event[1])} bayt, RSSI {event[2]:.0f} dBm, SNR {event[3]:.1f} dB")
+            time.sleep(0.005)
+    except KeyboardInterrupt:
+        print(link.stats)
+    finally:
+        gateway.close()
+        spi.close()
+
+
+if __name__ == "__main__":
+    main()
