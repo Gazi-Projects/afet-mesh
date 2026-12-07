@@ -1,6 +1,7 @@
 """Pi LoRa sürücüsü ve gateway bağlantısı: sahte çip ile."""
 import pytest
 
+from gateway.radio.pingtest import handle
 from gateway.radio.run import Link
 from gateway.radio.sx127x import ChipNotFound, Config, SX127x
 from gateway.receiver.db import Database
@@ -120,3 +121,13 @@ def test_link_respects_duty_cycle():
     link = Link(radio, Gateway(Database(), KEY, persist=False), duty=DutyCycle(limit=0.0))
     link.step(0.0)
     assert chip.sent == [] and link.stats["duty_wait"] == 1
+
+
+def test_pingtest_replies_pong():
+    chip, radio = make()
+    radio.begin()
+    radio.start_rx()
+    assert handle(radio) is None
+    chip.inject(b"AFET ping 7")
+    assert handle(radio)[0] == "AFET ping 7"
+    assert chip.sent == [b"pong 7"]

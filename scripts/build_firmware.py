@@ -1,6 +1,7 @@
 """STM32F407 yazılımını derler (STM32CubeIDE'nin arm-none-eabi araç zinciriyle).
 
 Kullanım (proje kökünden):  python scripts/build_firmware.py blink
+  --core  protokol çekirdeğini ekler;  --lora  SX127x sürücüsünü (ve çekirdeği) ekler
 Çıktı: firmware/build/<uygulama>.elf, .bin, .map
 """
 import glob
@@ -25,7 +26,8 @@ def main():
     if len(sys.argv) < 2:
         sys.exit("kullanım: python scripts/build_firmware.py <uygulama> [--core] [-DAD=değer ...]")
     app = sys.argv[1]
-    use_core = "--core" in sys.argv
+    use_lora = "--lora" in sys.argv
+    use_core = "--core" in sys.argv or use_lora  # sx127x, çekirdekteki airtime hesabını kullanır
     defines = [a for a in sys.argv[2:] if a.startswith("-D")]
     app_dir = os.path.join(ROOT, "firmware", "apps", app)
     sources = sorted(glob.glob(os.path.join(BOARD, "*.c"))) + sorted(glob.glob(os.path.join(app_dir, "*.c")))
@@ -34,6 +36,10 @@ def main():
         core = os.path.join(ROOT, "firmware", "core")
         sources += [s for s in sorted(glob.glob(os.path.join(core, "*.c"))) if not s.endswith("host_api.c")]
         includes.append(core)
+    if use_lora:
+        lora = os.path.join(ROOT, "firmware", "drivers", "sx127x")
+        sources += sorted(glob.glob(os.path.join(lora, "*.c")))
+        includes.append(lora)
     tools = find_toolchain()
     env = dict(os.environ)
     env["PATH"] = tools + os.pathsep + env.get("PATH", "")
