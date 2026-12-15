@@ -71,7 +71,7 @@ Amaç: sahte radyoyu gerçek radyoyla değiştirmek, ölçüm yapmak.
 |---|------|--------------------|---------|
 | 25 | [x] SX127x (Ra-02, 433 MHz) sürücüsü | Sürücü ve güç/bant sınırı yazıldı, sahte çipte test edildi; iki STM32 arasında gerçek LoRa ping'i alındı (RSSI -42...-49 dBm, 1-2 m) | ✅ 2 Ra-02 |
 | 26 | [ ] Radyo ölçümü ve kalibrasyon | Gerçek RSSI/SNR/airtime; simülasyon parametrelerini gerçekle eşleştirme | 🛒 |
-| 27 | [ ] 3-hop zincir | Gerçek çok hoplu iletim, gerçek self-healing ölçümü | 🛒 |
+| 27 | [~] 3-hop zincir | 2 sekmeli iletim gerçek donanımda doğrulandı (düğüm 2 → düğüm 3 → Pi, yazılım süzgeci ile; yol maliyeti 2, 14 + 30 mesaj, alarm yok); 3 sekme ve gerçek self-healing için en az 2 düğüm daha ve alternatif yol gerek | 🛒 Ra-02 |
 | 28 | [x] Gateway'e gerçek radyo | Pi gateway (run.py) gerçek Ra-02 ile çalışıyor: iki STM32 düğümü (2 ve 3) şifreli rapor yolluyor, Pi doğrulayıp SQLite'a yazıyor ve ACK dönüyor (düğüm başına 9/9 mesaj, alarm yok); güvenlik sayacı flash'ta, reset'ten sonra replay alarmı yok | ✅ Ra-02 |
 
 ---

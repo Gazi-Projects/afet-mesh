@@ -25,7 +25,7 @@
 #define AFET_OFF_LAST_HOP 7
 
 #define HELLO_PERIOD_MS 30000u
-#define DATA_PERIOD_MS 15000u
+#define DATA_PERIOD_MS 30000u
 #define SUMMARY_AT_MS 80000u
 #define TXQ_SLOTS 4
 
@@ -98,7 +98,11 @@ static struct {
     uint8_t len;
 } txq[TXQ_SLOTS];
 static uint8_t txq_head, txq_count;
-static uint32_t tx_queued, tx_dropped, tx_done, duty_free_at;
+static uint32_t tx_queued, tx_dropped, tx_done;
+/* Görev çevrimi: jeton kovası. Bütçe (mikrosaniye yayın süresi) saniyede 10 ms (%1) dolar, en çok 3,6 sn birikir. */
+#define DUTY_REFILL_US_PER_MS 10u
+#define DUTY_CAP_US 3600000u
+static uint32_t duty_tokens_us = DUTY_CAP_US, duty_last_ms;
 
 static void radio_tx(void *ctx, const uint8_t *frame, size_t len)
 {
@@ -137,16 +141,25 @@ static void persist(void *ctx, uint32_t reserved)
     flash_counter_store(reserved); /* yeniden başlatmada sayaç geri dönmesin */
 }
 
-/* Kuyruğun başındaki kareyi, radyo boşsa ve %1 görev çevrimi izin veriyorsa yollar.
- * Kural: bir yayından sonra yayın süresinin 99 katı kadar sessiz kal (yayın payı <= %1). */
+/* Kuyruğun başındaki kareyi, radyo boşsa ve görev çevrimi bütçesi yetiyorsa yollar. Uzun vadede yayın payı <= %1;
+ * kısa süreli ardışık yayınlara (ACK, iletme) izin verir. */
 static void try_send(uint32_t now)
 {
-    if (!txq_count || radio.tx_busy || (int32_t)(now - duty_free_at) < 0) {
+    uint32_t dt = now - duty_last_ms;
+    duty_last_ms = now;
+    duty_tokens_us += dt * DUTY_REFILL_US_PER_MS;
+    if (duty_tokens_us > DUTY_CAP_US) {
+        duty_tokens_us = DUTY_CAP_US;
+    }
+    if (!txq_count || radio.tx_busy) {
+        return;
+    }
+    uint32_t air_us = sx127x_airtime_us(&radio, txq[txq_head].len);
+    if (duty_tokens_us < air_us) {
         return;
     }
     if (sx127x_send(&radio, txq[txq_head].data, txq[txq_head].len) == SX127X_OK) {
-        uint32_t air_ms = (sx127x_airtime_us(&radio, txq[txq_head].len) + 999u) / 1000u;
-        duty_free_at = now + air_ms * 99u;
+        duty_tokens_us -= air_us;
         txq_head = (uint8_t)((txq_head + 1) % TXQ_SLOTS);
         txq_count--;
     }
