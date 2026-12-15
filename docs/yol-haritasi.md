@@ -72,7 +72,7 @@ Amaç: sahte radyoyu gerçek radyoyla değiştirmek, ölçüm yapmak.
 | 25 | [x] SX127x (Ra-02, 433 MHz) sürücüsü | Sürücü ve güç/bant sınırı yazıldı, sahte çipte test edildi; iki STM32 arasında gerçek LoRa ping'i alındı (RSSI -42...-49 dBm, 1-2 m) | ✅ 2 Ra-02 |
 | 26 | [ ] Radyo ölçümü ve kalibrasyon | Gerçek RSSI/SNR/airtime; simülasyon parametrelerini gerçekle eşleştirme | 🛒 |
 | 27 | [ ] 3-hop zincir | Gerçek çok hoplu iletim, gerçek self-healing ölçümü | 🛒 |
-| 28 | [~] Gateway'e gerçek radyo | Pi LoRa sürücüsü ve gateway döngüsü sahte çipte test edildi; modülle Pi üzerinde doğrulama bekliyor | ✅ Ra-02 |
+| 28 | [~] Gateway'e gerçek radyo | Pi LoRa sürücüsü ve gateway döngüsü sahte çipte test edildi; Pi'de gerçek Ra-02 ile ping/pong doğrulandı (4/4, RSSI -31...-49 dBm); gateway döngüsünü (run.py) gerçek radyoyla çalıştırmak kaldı | ✅ Ra-02 |
 
 ---
 
