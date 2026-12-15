@@ -93,7 +93,7 @@ def main():
                     what = f"{pkt.ptype.name} kaynak {pkt.src} sıra {pkt.seq} son sekme {pkt.last_hop}"
                 except ValueError:
                     what = "çözülemedi"
-                print(f"alındı: {len(event[1])} bayt ({what}), RSSI {event[2]:.0f} dBm, SNR {event[3]:.1f} dB")
+                print(f"{time.strftime('%H:%M:%S')} alındı: {len(event[1])} bayt ({what}), RSSI {event[2]:.0f} dBm, SNR {event[3]:.1f} dB")
             time.sleep(0.005)
     except KeyboardInterrupt:
         print(link.stats)
