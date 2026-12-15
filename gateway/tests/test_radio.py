@@ -131,3 +131,14 @@ def test_pingtest_replies_pong():
     chip.inject(b"AFET ping 7")
     assert handle(radio)[0] == "AFET ping 7"
     assert chip.sent == [b"pong 7"]
+
+
+def test_rangetest_summary_and_parse():
+    from gateway.radio.rangetest import parse_ping, summarize
+
+    assert parse_ping(b"AFET ping 12") == 12
+    assert parse_ping(b"AFET ping x") is None
+    assert parse_ping(b"pong 3") is None
+    row = summarize("3m", [(1, -40.0, 9.5), (2, -42.0, 10.0), (4, -44.0, 9.0)])
+    assert row == "3m,3,4,0.75,-42.0,-44,-40,9.5"
+    assert summarize("9m", []) == "9m,0,0,0.00,,,,"
