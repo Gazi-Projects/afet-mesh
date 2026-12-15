@@ -12,6 +12,7 @@ from gateway.receiver.db import Database
 from gateway.receiver.service import Gateway
 from sim.lora import DutyCycle, airtime
 from sim.security import load_key
+from sim.wire import decode
 
 
 class Link:
@@ -72,7 +73,12 @@ def main():
         while True:
             event = link.step(time.monotonic())
             if event and event[0] == "rx":
-                print(f"alındı: {len(event[1])} bayt, RSSI {event[2]:.0f} dBm, SNR {event[3]:.1f} dB")
+                try:
+                    pkt = decode(event[1])
+                    what = f"{pkt.ptype.name} kaynak {pkt.src} sıra {pkt.seq}"
+                except ValueError:
+                    what = "çözülemedi"
+                print(f"alındı: {len(event[1])} bayt ({what}), RSSI {event[2]:.0f} dBm, SNR {event[3]:.1f} dB")
             time.sleep(0.005)
     except KeyboardInterrupt:
         print(link.stats)
