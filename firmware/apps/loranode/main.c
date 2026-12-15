@@ -16,6 +16,14 @@
 #define NODE_ID 2
 #endif
 
+/* Masa üstünde çok sekmeli topolojiyi yazılımla zorlamak için: yalnızca son sekmesi (last_hop) bu maskede olan
+ * düğümlerden gelen kareler işlenir. Bit n = n numaralı düğüm. Varsayılan: herkesi duy.
+ * Örn. -DHEAR_MASK=8 (yalnızca düğüm 3'ü duy), -DHEAR_MASK=6 (düğüm 1 ve 2'yi duy). */
+#ifndef HEAR_MASK
+#define HEAR_MASK 0xFFFFFFFFu
+#endif
+#define AFET_OFF_LAST_HOP 7
+
 #define HELLO_PERIOD_MS 30000u
 #define DATA_PERIOD_MS 15000u
 #define SUMMARY_AT_MS 80000u
@@ -172,7 +180,7 @@ int main(void)
     afet_radio_if_t rif = {radio_tx, radio_busy, radio_rand, 0};
     afet_node_init(&node, NODE_ID, 0, &ncfg, &rif, KEY, flash_counter_load(), persist, 0, board_millis());
 
-    uint32_t next_data = DATA_PERIOD_MS, sent_data = 0, rx_ok = 0, rx_crc = 0, green_until = 0, blue_until = 0;
+    uint32_t next_data = DATA_PERIOD_MS, sent_data = 0, rx_ok = 0, rx_crc = 0, rx_filtered = 0, green_until = 0, blue_until = 0;
     uint32_t last_acked = 0;
     int had_route = 0, summarized = 0;
     for (;;) {
@@ -186,9 +194,13 @@ int main(void)
             tx_done++;
             green_until = now + 100;
         } else if (ev == SX127X_EV_RX_DONE) {
-            rx_ok++;
-            blue_until = now + 100;
-            afet_node_on_rx(&node, buf, len, rssi, now);
+            if (len <= AFET_OFF_LAST_HOP || buf[AFET_OFF_LAST_HOP] > 31 || !(HEAR_MASK & (1u << buf[AFET_OFF_LAST_HOP]))) {
+                rx_filtered++;
+            } else {
+                rx_ok++;
+                blue_until = now + 100;
+                afet_node_on_rx(&node, buf, len, rssi, now);
+            }
         } else if (ev == SX127X_EV_RX_CRC_ERR) {
             rx_crc++;
         }
@@ -235,6 +247,8 @@ int main(void)
             log_u(rx_ok);
             log_s(" (CRC hatalı ");
             log_u(rx_crc);
+            log_s(", süzülen ");
+            log_u(rx_filtered);
             log_s("), tx ");
             log_u(tx_done);
             log_s(" (kuyruğa ");

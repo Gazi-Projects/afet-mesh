@@ -18,17 +18,23 @@ from sim.wire import decode
 class Link:
     """Radyo ile Gateway servisi arası: alınanı işler, ACK ve HELLO'ları %1 yayın süresi içinde gönderir."""
 
-    def __init__(self, radio, gateway, hello_period=30.0, duty=None):
+    def __init__(self, radio, gateway, hello_period=30.0, duty=None, hear=None):
+        # hear: yalnızca bu düğümlerden (son sekme = last_hop) gelen kareler işlenir. Masa üstünde çok sekmeli
+        # topolojiyi yazılımla zorlamak için; None = herkesi duy.
+        self.hear = set(hear) if hear else None
         self.radio = radio
         self.gateway = gateway
         self.hello_period = hello_period
         self.duty = duty or DutyCycle()
         self.queue = deque(maxlen=16)
         self.next_hello = 0.0
-        self.stats = {"rx": 0, "tx": 0, "crc_error": 0, "duty_wait": 0}
+        self.stats = {"rx": 0, "tx": 0, "crc_error": 0, "duty_wait": 0, "filtered": 0}
 
     def step(self, now):
         event = self.radio.poll()
+        if event and event[0] == "rx" and not self._heard(event[1]):
+            self.stats["filtered"] += 1
+            event = None
         if event and event[0] == "rx":
             self.stats["rx"] += 1
             self.queue.extend(self.gateway.on_frame(event[1], rssi=event[2]))
@@ -39,6 +45,14 @@ class Link:
             self.next_hello = now + self.hello_period
         self._send(now)
         return event
+
+    def _heard(self, raw):
+        if self.hear is None:
+            return True
+        try:
+            return decode(raw).last_hop in self.hear
+        except ValueError:
+            return False
 
     def _send(self, now):
         if not self.queue or self.radio.tx_busy or self.radio.channel_busy():
@@ -58,6 +72,7 @@ def main():
 
     parser = argparse.ArgumentParser(description="Afet mesh gateway (LoRa)")
     parser.add_argument("--db", default="gateway.db")
+    parser.add_argument("--hear", help="yalnızca bu düğüm numaralarını duy (virgülle, örn. 3); çok sekmeli deney için")
     args = parser.parse_args()
     if not os.environ.get("MESH_AES_KEY"):
         raise SystemExit("MESH_AES_KEY tanımlı değil: düğümlerle ortak anahtar gerekir (.env)")
@@ -67,7 +82,7 @@ def main():
     radio.begin()
     radio.start_rx()
     gateway = Gateway(Database(args.db), load_key())
-    link = Link(radio, gateway)
+    link = Link(radio, gateway, hear=[int(x) for x in args.hear.split(",")] if args.hear else None)
     print("Gateway dinliyor (Ctrl+C ile çıkış)")
     try:
         while True:
@@ -75,7 +90,7 @@ def main():
             if event and event[0] == "rx":
                 try:
                     pkt = decode(event[1])
-                    what = f"{pkt.ptype.name} kaynak {pkt.src} sıra {pkt.seq}"
+                    what = f"{pkt.ptype.name} kaynak {pkt.src} sıra {pkt.seq} son sekme {pkt.last_hop}"
                 except ValueError:
                     what = "çözülemedi"
                 print(f"alındı: {len(event[1])} bayt ({what}), RSSI {event[2]:.0f} dBm, SNR {event[3]:.1f} dB")

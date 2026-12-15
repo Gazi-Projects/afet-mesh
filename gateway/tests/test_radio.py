@@ -142,3 +142,17 @@ def test_rangetest_summary_and_parse():
     row = summarize("3m", [(1, -40.0, 9.5), (2, -42.0, 10.0), (4, -44.0, 9.0)])
     assert row == "3m,3,4,0.75,-42.0,-44,-40,9.5"
     assert summarize("9m", []) == "9m,0,0,0.00,,,,"
+
+
+def test_link_hear_filter_drops_other_nodes():
+    chip, radio = make()
+    radio.begin()
+    radio.start_rx()
+    db = Database()
+    link = Link(radio, Gateway(db, KEY, persist=False), hello_period=1000.0, hear=[3])
+    link.step(0.0)
+    link.step(0.1)
+    sent_before = len(chip.sent)
+    chip.inject(node_report())  # son sekme 2: duyulmamalı
+    link.step(1.0)
+    assert link.stats["filtered"] == 1 and link.stats["rx"] == 0 and len(chip.sent) == sent_before
