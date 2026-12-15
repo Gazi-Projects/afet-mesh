@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "board.h"
+#include "flash_counter.h"
 #include "node.h"
 #include "spi.h"
 #include "stm32f407.h"
@@ -81,7 +82,7 @@ static const uint8_t KEY[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 
 static sx127x_t radio;
 static afet_node_t node;
-static uint32_t stored_ctr, rng = 2463534242u + 7919u * NODE_ID;
+static uint32_t rng = 2463534242u + 7919u * NODE_ID;
 
 /* Düğüm yayın istediğinde radyo meşgul olabilir: kareyi küçük bir kuyruğa koyarız, ana döngü sırası gelince yollar. */
 static struct {
@@ -125,7 +126,7 @@ static uint32_t radio_rand(void *ctx)
 static void persist(void *ctx, uint32_t reserved)
 {
     (void)ctx;
-    stored_ctr = reserved; /* gerçek cihazda flash'a yazılacak */
+    flash_counter_store(reserved); /* yeniden başlatmada sayaç geri dönmesin */
 }
 
 /* Kuyruğun başındaki kareyi, radyo boşsa ve %1 görev çevrimi izin veriyorsa yollar.
@@ -169,7 +170,7 @@ int main(void)
     ncfg.timeout_ms = 3 * HELLO_PERIOD_MS + 10000u; /* üç HELLO kaçarsa komşu düşer */
     ncfg.ack_timeout_ms = 2000;                     /* gateway ACK'ı görev çevrimi beklemesi yüzünden gecikebilir */
     afet_radio_if_t rif = {radio_tx, radio_busy, radio_rand, 0};
-    afet_node_init(&node, NODE_ID, 0, &ncfg, &rif, KEY, stored_ctr, persist, 0, board_millis());
+    afet_node_init(&node, NODE_ID, 0, &ncfg, &rif, KEY, flash_counter_load(), persist, 0, board_millis());
 
     uint32_t next_data = DATA_PERIOD_MS, sent_data = 0, rx_ok = 0, rx_crc = 0, green_until = 0, blue_until = 0;
     uint32_t last_acked = 0;
