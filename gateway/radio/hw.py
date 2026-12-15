@@ -21,10 +21,16 @@ def spi_xfer(spi):
 
 
 def pi_reset():
-    """RESET'i Pi'nin pinctrl aracıyla düşürüp bırakır (ek Python paketi gerekmez)."""
-    tool = shutil.which("pinctrl")
-    if tool:
-        subprocess.run([tool, "set", str(RESET_GPIO), "op", "dl"], check=True)
-        time.sleep(0.01)
-        subprocess.run([tool, "set", str(RESET_GPIO), "ip", "pn"], check=True)  # bırak: modül kendi çeker
+    """RESET'e düşük darbe verip yüksekte bırakır (pinctrl ya da raspi-gpio, ek paket gerekmez).
+
+    Pi, GPIO25'te varsayılan olarak pull-down uygular. Pini yalnızca bırakırsak
+    çip resette kalır; bu yüzden darbeden sonra pini yüksek sürüyoruz.
+    """
+    tool = shutil.which("pinctrl") or shutil.which("raspi-gpio")
+    if not tool:
+        raise RuntimeError("pinctrl ya da raspi-gpio bulunamadı: RESET hattı sürülemiyor")
+    pin = str(RESET_GPIO)
+    subprocess.run([tool, "set", pin, "op", "dl"], check=True)
     time.sleep(0.01)
+    subprocess.run([tool, "set", pin, "op", "dh"], check=True)
+    time.sleep(0.02)  # çıkışta en az 5 ms beklenir
