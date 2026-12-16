@@ -156,3 +156,21 @@ def test_link_hear_filter_drops_other_nodes():
     chip.inject(node_report())  # son sekme 2: duyulmamalı
     link.step(1.0)
     assert link.stats["filtered"] == 1 and link.stats["rx"] == 0 and len(chip.sent) == sent_before
+
+
+def test_link_recovers_lost_radio():
+    chip, radio = make()
+    radio.begin()
+    radio.start_rx()
+    link = Link(radio, Gateway(Database(), KEY, persist=False), hello_period=1000.0)
+    link.step(0.0)
+    link.step(0.1)
+    chip.version = 0x00  # modül koptu
+    chip.reset()
+    link.step(1.0)
+    assert not link.radio_ok and link.stats["faults"] == 1
+    link.step(2.0)  # hâlâ kopuk: arıza bir kez sayılır
+    assert link.stats["faults"] == 1
+    chip.version = 0x12
+    link.step(3.0)
+    assert link.radio_ok and chip.regs[0x01] == 0x85  # LoRa sürekli alım

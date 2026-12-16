@@ -137,5 +137,10 @@ class SX127x:
             return ("rx", data, rssi, snr)
         return None
 
+    def health(self):
+        """(sağlam_mı, sürüm, mod). Sürüm yanlışsa SPI/besleme kopuk; LoRa biti silinmişse çip sıfırlanmış."""
+        version, op_mode = self.read(REG_VERSION), self.read(REG_OP_MODE)
+        return version == CHIP_VERSION and bool(op_mode & MODE_LORA), version, op_mode
+
     def channel_busy(self):
         return bool(self.read(REG_MODEM_STAT) & 0x03)

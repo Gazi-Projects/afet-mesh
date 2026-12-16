@@ -7,7 +7,7 @@ import os
 import time
 from collections import deque
 
-from gateway.radio.sx127x import SX127x
+from gateway.radio.sx127x import ChipNotFound, SX127x
 from gateway.receiver.db import Database
 from gateway.receiver.service import Gateway
 from sim.lora import DutyCycle, airtime
@@ -28,10 +28,33 @@ class Link:
         self.duty = duty or DutyCycle()
         self.queue = deque(maxlen=16)
         self.next_hello = 0.0
-        self.stats = {"rx": 0, "tx": 0, "crc_error": 0, "duty_wait": 0, "filtered": 0}
+        self.next_health = 1.0
+        self.radio_ok = True
+        self.stats = {"rx": 0, "tx": 0, "crc_error": 0, "duty_wait": 0, "filtered": 0, "faults": 0}
+
+    def _check_radio(self, now):
+        """Saniyede bir modülü yoklar; yanıt vermiyorsa yeniden kurar."""
+        if now < self.next_health:
+            return
+        self.next_health = now + 1.0
+        if self.radio_ok:
+            ok, version, op_mode = self.radio.health()
+            if ok:
+                return
+            self.radio_ok = False
+            self.stats["faults"] += 1
+            print(f"{time.strftime('%H:%M:%S')} modül arızası: sürüm 0x{version:02X}, mod 0x{op_mode:02X}", flush=True)
+        try:
+            self.radio.begin()
+        except ChipNotFound:
+            return
+        self.radio.start_rx()
+        self.radio_ok = True
+        print(f"{time.strftime('%H:%M:%S')} modül yeniden kuruldu", flush=True)
 
     def step(self, now):
-        event = self.radio.poll()
+        self._check_radio(now)
+        event = self.radio.poll() if self.radio_ok else None
         if event and event[0] == "rx" and not self._heard(event[1]):
             self.stats["filtered"] += 1
             event = None
@@ -43,7 +66,8 @@ class Link:
         if now >= self.next_hello:
             self.queue.append(self.gateway.hello_frame())
             self.next_hello = now + self.hello_period
-        self._send(now)
+        if self.radio_ok:
+            self._send(now)
         return event
 
     def _heard(self, raw):
