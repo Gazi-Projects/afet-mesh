@@ -79,6 +79,19 @@ def test_chip_not_found(m):
     m.mock_set_version(-1)
 
 
+def test_health_detects_lost_or_reset_chip(m):
+    m.mock_set_version(-1)
+    m.t_init(F, 7, 125000, 5, 10)
+    m.t_rx()
+    ver, mode = C.c_uint8(), C.c_uint8()
+    assert m.t_health(C.byref(ver), C.byref(mode)) == OK
+    m.mock_poke(0x42, 0xFF)  # hat kopuk: her okuma 0xFF
+    assert m.t_health(C.byref(ver), C.byref(mode)) == ERR_CHIP and ver.value == 0xFF
+    m.mock_poke(0x42, 0x12)
+    m.mock_poke(0x01, 0x09)  # çip sıfırlanmış: FSK bekleme modu
+    assert m.t_health(C.byref(ver), C.byref(mode)) == ERR_CHIP and mode.value == 0x09
+
+
 @pytest.mark.parametrize("freq,sf,bw,cr", [
     (433050000, 7, 125000, 5),  # alt kenar: bandın yarısı 433,05'in altına taşar
     (434790000, 7, 125000, 5),  # üst kenar

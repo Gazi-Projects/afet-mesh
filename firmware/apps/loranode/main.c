@@ -27,6 +27,7 @@
 #define HELLO_PERIOD_MS 30000u
 #define DATA_PERIOD_MS 30000u
 #define SUMMARY_AT_MS 80000u
+#define HEALTH_PERIOD_MS 1000u
 #define TXQ_SLOTS 4
 
 #define LOG_SIZE 2048
@@ -57,6 +58,14 @@ static void log_u(uint32_t v)
     while (n) {
         log_c(tmp[--n]);
     }
+}
+
+static void log_hex(uint8_t v)
+{
+    static const char digits[] = "0123456789ABCDEF";
+    log_s("0x");
+    log_c(digits[v >> 4]);
+    log_c(digits[v & 15]);
 }
 
 static void delay_ms(uint32_t ms)
@@ -90,6 +99,7 @@ static const uint8_t KEY[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 
 static sx127x_t radio;
 static afet_node_t node;
+static int radio_ok; /* modül yanıt veriyor mu; vermiyorsa yeniden kurulmaya çalışılır */
 static uint32_t rng = 2463534242u + 7919u * NODE_ID;
 
 /* Düğüm yayın istediğinde radyo meşgul olabilir: kareyi küçük bir kuyruğa koyarız, ana döngü sırası gelince yollar. */
@@ -151,7 +161,7 @@ static void try_send(uint32_t now)
     if (duty_tokens_us > DUTY_CAP_US) {
         duty_tokens_us = DUTY_CAP_US;
     }
-    if (!txq_count || radio.tx_busy) {
+    if (!radio_ok || !txq_count || radio.tx_busy) {
         return;
     }
     uint32_t air_us = sx127x_airtime_us(&radio, txq[txq_head].len);
@@ -177,13 +187,12 @@ int main(void)
     log_s("== LoRa düğümü ");
     log_u(NODE_ID);
     log_s(" (433,175 MHz, SF7, 10 dBm) ==\n");
-    if (sx127x_init(&radio, &hal, &cfg) != SX127X_OK) {
-        log_s("modül bulunamadı: kablo ve beslemeyi kontrol edin\n<BITTI>\n");
-        board_led(2, 1);
-        for (;;) {
-        }
+    radio_ok = sx127x_init(&radio, &hal, &cfg) == SX127X_OK;
+    if (radio_ok) {
+        sx127x_start_rx(&radio);
+    } else {
+        log_s("modül bulunamadı: kablo ve beslemeyi kontrol edin (yeniden denenecek)\n");
     }
-    sx127x_start_rx(&radio);
 
     afet_node_cfg_t ncfg;
     afet_node_default_cfg(&ncfg);
@@ -195,6 +204,7 @@ int main(void)
 
     uint32_t next_data = DATA_PERIOD_MS, sent_data = 0, rx_ok = 0, rx_crc = 0, rx_filtered = 0, green_until = 0, blue_until = 0;
     uint32_t last_acked = 0;
+    uint32_t next_health = HEALTH_PERIOD_MS, faults = 0;
     int had_route = 0, summarized = 0;
     for (;;) {
         uint32_t now = board_millis();
@@ -202,7 +212,30 @@ int main(void)
         size_t len = 0;
         float rssi = 0;
 
-        int ev = sx127x_poll(&radio, buf, sizeof(buf), &len, &rssi);
+        if (now >= next_health) {
+            next_health = now + HEALTH_PERIOD_MS;
+            uint8_t version, op_mode;
+            if (radio_ok && sx127x_health(&radio, &version, &op_mode) != SX127X_OK) {
+                radio_ok = 0;
+                faults++;
+                log_s("modül arızası: ");
+                log_u(now / 1000);
+                log_s(" sn, sürüm ");
+                log_hex(version);
+                log_s(", mod ");
+                log_hex(op_mode);
+                log_c('\n');
+            }
+            if (!radio_ok && sx127x_init(&radio, &hal, &cfg) == SX127X_OK) {
+                sx127x_start_rx(&radio);
+                radio_ok = 1;
+                log_s("modül yeniden kuruldu: ");
+                log_u(board_millis() / 1000);
+                log_s(" sn\n");
+            }
+        }
+
+        int ev = radio_ok ? sx127x_poll(&radio, buf, sizeof(buf), &len, &rssi) : SX127X_EV_NONE;
         if (ev == SX127X_EV_TX_DONE) {
             tx_done++;
             green_until = now + 100;
@@ -278,10 +311,13 @@ int main(void)
             log_u(node.stats.drop_retry);
             log_s(", güvenlik ");
             log_u(node.stats.drop_security);
+            log_s(", arıza ");
+            log_u(faults);
             log_s("\n<BITTI>\n");
         }
         board_led(0, now < green_until);
         board_led(1, node.routing.route.valid);
+        board_led(2, !radio_ok);
         board_led(3, now < blue_until);
     }
 }

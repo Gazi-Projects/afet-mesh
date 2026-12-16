@@ -61,6 +61,7 @@ static sx127x_t dev;
 void mock_set_version(int v) { version_override = v; }
 int mock_reset_count(void) { return reset_count; }
 int mock_reg(int r) { return regs[r & 0x7F]; }
+void mock_poke(int r, int v) { regs[r & 0x7F] = (uint8_t)v; }
 int mock_tx_count(void) { return tx_count; }
 int mock_tx_len(void) { return tx_len; }
 int mock_tx_byte(int i) { return tx_copy[i]; }
@@ -90,6 +91,7 @@ int t_init(uint32_t freq, int sf, uint32_t bw, int cr, int power)
 
 int t_send(const uint8_t *d, int n) { return sx127x_send(&dev, d, (size_t)n); }
 int t_rx(void) { return sx127x_start_rx(&dev); }
+int t_health(uint8_t *version, uint8_t *op_mode) { return sx127x_health(&dev, version, op_mode); }
 int t_power(int dbm) { return sx127x_set_power(&dev, dbm); }
 int t_busy(void) { return sx127x_channel_busy(&dev); }
 unsigned t_airtime(int n) { return sx127x_airtime_us(&dev, (size_t)n); }

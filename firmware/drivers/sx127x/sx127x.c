@@ -207,6 +207,14 @@ int sx127x_poll(sx127x_t *d, uint8_t *buf, size_t cap, size_t *len, float *rssi_
     return SX127X_EV_NONE;
 }
 
+int sx127x_health(sx127x_t *d, uint8_t *version, uint8_t *op_mode)
+{
+    *version = rd(d, REG_VERSION);
+    *op_mode = rd(d, REG_OP_MODE);
+    /* sürüm yanlışsa SPI/besleme kopuk; LoRa biti silinmişse çip kendiliğinden sıfırlanmış */
+    return (*version == 0x12 && (*op_mode & MODE_LORA)) ? SX127X_OK : SX127X_ERR_CHIP;
+}
+
 int sx127x_channel_busy(sx127x_t *d)
 {
     /* ModemStatus bit0: sinyal algılandı, bit1: sinyal senkronlandı */

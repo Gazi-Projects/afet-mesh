@@ -64,6 +64,9 @@ int sx127x_start_rx(sx127x_t *d);
  * RX_DONE ise paketi buf'a okur (cap bayta kadar), uzunluğu *len'e, RSSI'yı (dBm) *rssi'ye yazar. Yayın bitince
  * çipi otomatik alım moduna döndürür. */
 int sx127x_poll(sx127x_t *d, uint8_t *buf, size_t cap, size_t *len, float *rssi_dbm);
+/* Çip hâlâ yanıt veriyor ve LoRa modunda mı? Okunan sürüm ve mod yazmaçlarını da döndürür (teşhis için).
+ * SX127X_ERR_CHIP dönerse sx127x_init ile yeniden kurulmalıdır. */
+int sx127x_health(sx127x_t *d, uint8_t *version, uint8_t *op_mode);
 /* Kanal şu an meşgul mü (CSMA için): modem sinyal algıladıysa 1. */
 int sx127x_channel_busy(sx127x_t *d);
 /* Havada kalma süresi (mikrosaniye), lora_time.c ile aynı formül. */
