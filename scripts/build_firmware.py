@@ -2,6 +2,7 @@
 
 Kullanım (proje kökünden):  python scripts/build_firmware.py blink
   --core  protokol çekirdeğini ekler;  --lora  SX127x sürücüsünü (ve çekirdeği) ekler
+  --gps  NMEA (GPS) ayrıştırıcısını;  --mpu  MPU-6050 sürücüsünü;  --ina  INA219 sürücüsünü ekler
 Çıktı: firmware/build/<uygulama>.elf, .bin, .map
 """
 import glob
@@ -40,6 +41,11 @@ def main():
         lora = os.path.join(ROOT, "firmware", "drivers", "sx127x")
         sources += sorted(glob.glob(os.path.join(lora, "*.c")))
         includes.append(lora)
+    for flag, folder in (("--gps", "gps"), ("--mpu", "mpu6050"), ("--ina", "ina219")):
+        if flag in sys.argv:
+            drv = os.path.join(ROOT, "firmware", "drivers", folder)
+            sources += sorted(glob.glob(os.path.join(drv, "*.c")))
+            includes.append(drv)
     tools = find_toolchain()
     env = dict(os.environ)
     env["PATH"] = tools + os.pathsep + env.get("PATH", "")

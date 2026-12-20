@@ -27,6 +27,11 @@ void USART2_IRQHandler(void)
 
 void uart_init(int loopback)
 {
+    uart_init_baud(UART_BAUD, loopback);
+}
+
+void uart_init_baud(uint32_t baud, int loopback)
+{
     RCC_AHB1ENR |= RCC_AHB1ENR_GPIOAEN;
     RCC_APB1ENR |= RCC_APB1ENR_USART2EN;
     (void)RCC_APB1ENR;
@@ -42,7 +47,7 @@ void uart_init(int loopback)
     }
 
     USART2_CR1 = 0;
-    USART2_BRR = (board_apb1_hz() + UART_BAUD / 2u) / UART_BAUD; /* 16x örnekleme: BRR = fck / baud */
+    USART2_BRR = (board_apb1_hz() + baud / 2u) / baud; /* 16x örnekleme: BRR = fck / baud */
     USART2_CR3 = loopback ? USART_CR3_HDSEL : 0u;
     USART2_CR1 = USART_CR1_UE | USART_CR1_TE | USART_CR1_RE | USART_CR1_RXNEIE;
     NVIC_ISER1 = (1u << 6);
