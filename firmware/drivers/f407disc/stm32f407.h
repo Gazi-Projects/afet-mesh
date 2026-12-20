@@ -22,6 +22,7 @@
 #define RCC_AHB1ENR_GPIOBEN (1u << 1)
 #define RCC_AHB1ENR_GPIOEEN (1u << 4)
 #define RCC_APB1ENR_SPI2EN (1u << 14)
+#define RCC_APB1ENR_I2C1EN (1u << 21)
 
 #define GPIOA_MODER REG32(0x40020000u)
 #define GPIOA_OTYPER REG32(0x40020004u)
@@ -30,10 +31,13 @@
 #define GPIOA_IDR REG32(0x40020010u)
 
 #define GPIOB_MODER REG32(0x40020400u)
+#define GPIOB_OTYPER REG32(0x40020404u)
 #define GPIOB_OSPEEDR REG32(0x40020408u)
 #define GPIOB_PUPDR REG32(0x4002040Cu)
 #define GPIOB_BSRR REG32(0x40020418u)
+#define GPIOB_AFRL REG32(0x40020420u)
 #define GPIOB_AFRH REG32(0x40020424u)
+#define GPIOB_IDR REG32(0x40020410u)
 
 #define GPIOE_MODER REG32(0x40021000u)
 #define GPIOE_PUPDR REG32(0x4002100Cu)
@@ -85,6 +89,28 @@
 #define SPI_SR_RXNE (1u << 0)
 #define SPI_SR_TXE (1u << 1)
 #define SPI_SR_BSY (1u << 7)
+
+/* I2C1 (PB6 = SCL, PB9 = SDA, AF4, açık-savak) */
+#define I2C1_CR1 REG32(0x40005400u)
+#define I2C1_CR2 REG32(0x40005404u)
+#define I2C1_DR REG32(0x40005410u)
+#define I2C1_SR1 REG32(0x40005414u)
+#define I2C1_SR2 REG32(0x40005418u)
+#define I2C1_CCR REG32(0x4000541Cu)
+#define I2C1_TRISE REG32(0x40005420u)
+#define I2C_CR1_PE (1u << 0)
+#define I2C_CR1_START (1u << 8)
+#define I2C_CR1_STOP (1u << 9)
+#define I2C_CR1_ACK (1u << 10)
+#define I2C_CR1_POS (1u << 11)
+#define I2C_CR1_SWRST (1u << 15)
+#define I2C_SR1_SB (1u << 0)
+#define I2C_SR1_ADDR (1u << 1)
+#define I2C_SR1_BTF (1u << 2)
+#define I2C_SR1_RXNE (1u << 6)
+#define I2C_SR1_TXE (1u << 7)
+#define I2C_SR1_ERR_MASK 0xFF00u /* BERR, ARLO, AF, OVR, ... */
+#define I2C_SR2_BUSY (1u << 1)
 
 /* Hata ayıklama izleme birimi: çevrim sayacı (DWT) ile süre ölçümü */
 #define DEMCR REG32(0xE000EDFCu)
