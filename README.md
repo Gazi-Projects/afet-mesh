@@ -18,10 +18,10 @@ Baz istasyonu ve elektrik altyapısı çöktüğünde; STM32 saha/röle düğüm
 |---|---|---|
 | 0 | Python simülasyonu (adım 00-10) | **tamam** |
 | 1 | Raspberry Pi gateway, sahte radyo (adım 11-16) | **tamam**; yazılım Raspberry Pi 4 üzerinde de çalışıyor |
-| 2 | STM32 protokol çekirdeği, UART sahte radyo (adım 17-24) | **C çekirdeği tamam ve STM32F407 kartında doğrulandı**; kartlar arası UART bekliyor |
-| 3 | Gerçek LoRa (adım 25-28) | bekliyor (modül siparişi gerekli) |
-| 4 | GPS, TFT, ESP8266, IMU, enerji (adım 29-35) | bekliyor |
-| 5 | Ölçüm, saha testi, rapor (adım 36-38) | bekliyor |
+| 2 | STM32 protokol çekirdeği, UART sahte radyo (adım 17-24) | **C çekirdeği tamam ve STM32F407 kartında doğrulandı**; kartlar arası UART denemesi bekliyor |
+| 3 | Gerçek LoRa (adım 25-28) | **büyük ölçüde tamam**: Ra-02 sürücüsü, Pi gateway, 2 sekmeli iletim ve röle iyileşme ölçümü gerçek donanımda; 3 sekme ve alternatif yollu self-healing için üçüncü düğüm bekliyor |
+| 4 | GPS, TFT, ESP8266, IMU, enerji (adım 29-35) | **başladı**: GPS (NMEA), MPU-6050, INA219 sürücüleri ve I2C yazıldı, birim testten geçti; modüller lehim bekliyor, kartta denenmedi. TFT, tuş takımı, ESP8266, PIN bekliyor |
+| 5 | Ölçüm, saha testi, rapor (adım 36-38) | bekliyor (açık alan menzil testi planlandı) |
 
 ### Tamamlanan fazlar ve test sonuçları
 
@@ -153,7 +153,7 @@ Protokol, STM32'ye taşınacak donanımdan bağımsız C koduna (`firmware/core/
 Çalıştırma (proje kökünden, venv açıkken; derleme için `gcc` aranır, yoksa testler atlanır):
 ```
 python -m pytest firmware/tests -q          # C kodunu derler ve Python ile karşılaştırır (19 test)
-python -m pytest gateway/tests sim/tests firmware/tests -q   # tüm testler (59)
+python -m pytest sim/tests gateway/tests firmware/tests -q   # tüm testler (119)
 ```
 
 **Ana sonuçlar**
@@ -190,7 +190,41 @@ python -m pytest gateway/tests sim/tests firmware/tests -q   # tüm testler (59)
 
 **Gerçek modülle ilk sonuçlar:** STM32 üzerinde Ra-02 sürüm yazmacı okundu (0x12, SPI2 sürücüsü `firmware/drivers/f407disc/spi.c`); `apps/loraping` ile 433,175 MHz, SF7, 10 dBm'de 4 yayının 4'ü çipte tamamlandı. İki STM32 arasında havadan alım doğrulandı: 4 yayının 3'ü yakalandı (biri alıcı yüklenirken kaçtı), RSSI -42...-49 dBm (1-2 m arayla). Raspberry Pi gateway tarafında da Ra-02 çalıştı: STM32 `loraping` yayınlarını Pi aldı (RSSI -30...-46 dBm, SNR ~10 dB), Pi'nin `pong` cevapları STM32'ye 4/4 ulaştı. Pi'de RESET hattı (GPIO25) pull-down nedeniyle çipi resette tutuyordu; `hw.pi_reset()` darbe sonrası pini yüksekte bırakacak şekilde düzeltildi. Protokol düğümü (`apps/loranode`) gerçek LoRa üzerinde Pi gateway ile konuşuyor: iki STM32 düğümü şifreli durum raporu yolluyor, gateway doğrulayıp veritabanına yazıyor ve ACK dönüyor (düğüm başına 9/9 rapor, güvenlik alarmı yok). Güvenlik sayacı flash'ın son sektöründe tutuluyor; kart reset olunca sayaç geri dönmüyor.
 
-**Sıradaki:** üçüncü Ra-02'yi Pi'ye bağlayıp STM32 ile ping/pong (`gateway/radio/pingtest.py`), protokol düğümünü LoRa'ya bağlamak ve mesafeye göre RSSI ölçümü.
+#### Faz 3: Gerçek LoRa ölçümleri (adım 25-28)
+Radyo: Ra-02 (SX1278), 433,175 MHz, SF7, BW 125 kHz, CR 4/5, 10 dBm. Düğümler: Pi gateway (kimlik 1), STM32 düğümleri 2, 3 (4. kart hazır). Ham ölçümler: [docs/olcumler/veri/](docs/olcumler/veri/).
+
+| Konu | Sonuç |
+|---|---|
+| Airtime (8-64 bayt yük) | Ölçülen süre formülle uyumlu: 8 bayt 36 ms, 19 bayt 51 ms (formül 51,4), 32 bayt 72 ms (71,9), 64 bayt 118 ms (118,0) |
+| RSSI ve SNR (3,48 m, 9 paket) | 9/9 alındı (PDR 1,00), RSSI ortalama -51 dBm (-52...-50), SNR ortalama 9,8 dB |
+| Pi gateway, doğrudan bağlantı | Düğüm 2 ve 3 şifreli rapor yolluyor, Pi doğrulayıp kaydediyor, ACK dönüyor; alarm yok |
+| 2 sekmeli iletim | Düğüm 2 → düğüm 3 → Pi doğrulandı (yazılım komşu süzgeci `HEAR_MASK` ile, yol maliyeti 2); gateway kaydında kaynak 2, son sekme 3 |
+| Röle iyileşmesi (röle gücü kesilip geri takıldı) | Düğüm 2'nin verisi Pi'ye **32 sn** (1. ölçüm) ve **38 sn** (2. ölçüm) sonra yeniden ulaştı; sayaç rezervi sayesinde röle yeniden başlayınca güvenlik alarmı çıkmadı |
+| Gateway radyo arızası | Radyo sağlık kontrolü modül kopunca algılayıp yeniden kuruyor: kondansatörsüz 14,2 dk'da 5 arıza, kondansatörlü 13,0 dk'da 2 arıza; ikisinde de veri kaybı yok, yaklaşık 1 sn'de onarım |
+| Güvenlik sayacı | Flash'ta saklanıyor (son sektör); reset sonrası replay alarmı yok |
+
+**Bulgular**
+- Ölçülen airtime Semtech formülüyle birkaç ms içinde örtüşüyor; simülasyondaki duty cycle hesabı donanımla tutarlı.
+- Röle iyileşmesi simülasyon beklentisinden (yaklaşık 4-5 sn, trafik varken) çok uzun: gerçek ağda düğüm 30 sn'lik periyotla yolluyor ve kesilen röle önce yeniden başlayıp HELLO ile yolu yeniden öğretmek zorunda. Ölçülen süre, röle açılış süresi ve HELLO/DATA periyoduyla belirleniyor.
+- Gateway modülünün ara sıra sıfırlanması (güç dalgalanması) yazılımla onarılabiliyor; kondansatör arıza sayısını düşürdü ama örnek az, kesin sonuç değil.
+- Havadaki yabancı 433 MHz trafiği (çözülemeyen kareler) gateway tarafından reddediliyor, kayıt bozulmuyor.
+
+**Sınırlar:** 3 sekme ve gerçek alternatif yollu self-healing henüz denenmedi (3. düğüm gerekiyor; iki kartın Ra-02 bağlantısı sorunlu, inceleniyor); mesafe bazlı menzil testi açık alanda yapılacak ve ölçülmedi; RSSI ölçümleri 3,5 m civarı, simülasyon yol kaybı modeli sahada kalibre edilmedi; ölçümler masa başında, kısa süreli.
+
+#### Faz 4: Saha düğümü özellikleri, başlangıç (adım 29, 33, 34)
+Sürücüler donanımdan bağımsız C olarak yazıldı ve bilgisayarda test edildi; kart tarafı için I2C1 (PB6 SCL, PB9 SDA, 100 kHz) ve deneme uygulamaları eklendi. Modüller lehimlenince kartta denenecek.
+
+| Parça | Dosya | Durum |
+|---|---|---|
+| GPS NMEA ayrıştırıcı | `firmware/drivers/gps/` | GGA cümlesi, sağlama toplamı, tamsayı mikroderece; testten geçti |
+| MPU-6050 (IMU) | `firmware/drivers/mpu6050/` | ivme mg, dönüş hızı mdps, sıcaklık; sahte I2C ile test edildi |
+| INA219 (akım/güç) | `firmware/drivers/ina219/` | mV, µA, µW; sahte I2C ile test edildi |
+| I2C1 sürücüsü | `firmware/drivers/f407disc/i2c.c` | yazmaç düzeyinde, hat kurtarma, adres tarama; kartta denenmedi |
+| Deneme uygulamaları | `firmware/apps/gpstest/`, `firmware/apps/sensortest/` | `python scripts/build_firmware.py gpstest --gps` ve `sensortest --mpu --ina`; çıktı `scripts/flash.py ... --log` ile okunur |
+
+Donanım uyarısı: tüm modüller 3,3 V mantıkla bağlanır (5 V verilmez), GND ortak olmalı; STM32 kartlarına lehim yapılmaz, yalnızca modül başlıkları lehimlenir.
+
+**Sıradaki:** modülleri lehimleyip `gpstest` ve `sensortest` ile doğrulamak, ESP8266 (NodeMCU) ile mağdur mesaj arayüzü, TFT ve tuş takımı, üçüncü düğümle 3 sekmeli ve alternatif yollu self-healing testi, açık alanda menzil ölçümü.
 
 ## Klasörler
 | Klasör | İçerik |

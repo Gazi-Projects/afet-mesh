@@ -71,7 +71,7 @@ Amaç: sahte radyoyu gerçek radyoyla değiştirmek, ölçüm yapmak.
 |---|------|--------------------|---------|
 | 25 | [x] SX127x (Ra-02, 433 MHz) sürücüsü | Sürücü ve güç/bant sınırı yazıldı, sahte çipte test edildi; iki STM32 arasında gerçek LoRa ping'i alındı (RSSI -42...-49 dBm, 1-2 m) | ✅ 2 Ra-02 |
 | 26 | [ ] Radyo ölçümü ve kalibrasyon | Gerçek RSSI/SNR/airtime; simülasyon parametrelerini gerçekle eşleştirme | 🛒 |
-| 27 | [~] 3-hop zincir | 2 sekmeli iletim gerçek donanımda doğrulandı (düğüm 2 → düğüm 3 → Pi, yazılım süzgeci ile; yol maliyeti 2, 14 + 30 mesaj, alarm yok); radyo sağlık kontrolü eklendi, gateway modülünün kendiliğinden sıfırlanması yaklaşık 1 sn içinde veri kaybı olmadan onarılıyor; röle gücü kesilip geri takılınca düğüm 2'nin verisi 32 sn'de yeniden Pi'ye ulaştı; 3 sekme ve gerçek self-healing için en az 2 düğüm daha ve alternatif yol gerek | 🛒 Ra-02 |
+| 27 | [~] 3-hop zincir | 2 sekmeli iletim gerçek donanımda doğrulandı (düğüm 2 → düğüm 3 → Pi, yazılım süzgeci ile; yol maliyeti 2, 14 + 30 mesaj, alarm yok); radyo sağlık kontrolü eklendi, gateway modülünün kendiliğinden sıfırlanması yaklaşık 1 sn içinde veri kaybı olmadan onarılıyor; röle gücü kesilip geri takılınca düğüm 2'nin verisi 32 sn ve 38 sn'de (iki ölçüm) yeniden Pi'ye ulaştı; 3 sekme ve gerçek self-healing için en az 2 düğüm daha ve alternatif yol gerek | 🛒 Ra-02 |
 | 28 | [x] Gateway'e gerçek radyo | Pi gateway (run.py) gerçek Ra-02 ile çalışıyor: iki STM32 düğümü (2 ve 3) şifreli rapor yolluyor, Pi doğrulayıp SQLite'a yazıyor ve ACK dönüyor (düğüm başına 9/9 mesaj, alarm yok); güvenlik sayacı flash'ta, reset'ten sonra replay alarmı yok | ✅ Ra-02 |
 
 ---
@@ -80,12 +80,12 @@ Amaç: sahte radyoyu gerçek radyoyla değiştirmek, ölçüm yapmak.
 
 | # | Adım | Ne yapılır / çıktı | Donanım |
 |---|------|--------------------|---------|
-| 29 | [ ] GPS ve beacon | NMEA ayrıştırma, periyodik beacon, ekip takibi | 🛒 GPS |
+| 29 | [~] GPS ve beacon | NMEA ayrıştırıcı ve `gpstest` yazıldı, bilgisayarda test edildi; kartta ve beacon bekliyor | ✅ GPS (lehim bekliyor) |
 | 30 | [ ] TFT radar ve tuş takımı | Göreli konum ekranı, menü, SOS türleri | 🛒 TFT, tuş takımı |
 | 31 | [ ] PIN, duress PIN, check-in | Tuzlu hash, deneme sınırı, challenge-response, sessiz alarm | 🛒 tuş takımı |
 | 32 | [ ] ESP8266 captive portal | Wi-Fi AP, hazır mesajlar, UART ile STM32'ye iletim | 🛒 ESP8266 |
-| 33 | [ ] GPS'siz konum (donanım) | IMU + RSSI + Kalman'ı gerçek düğümlerde deneme | 🛒 IMU |
-| 34 | [ ] Enerji yönetimi | Uyku modları, INA219 ile ölçüm, enerji modeli | 🛒 INA219 |
+| 33 | [~] GPS'siz konum (donanım) | MPU-6050 sürücüsü ve I2C yazıldı, test edildi; kartta ve Kalman bağlama bekliyor | ✅ IMU (lehim bekliyor) |
+| 34 | [~] Enerji yönetimi | INA219 sürücüsü yazıldı, test edildi; kartta, uyku modları ve enerji modeli bekliyor | ✅ INA219 (lehim bekliyor) |
 | 35 | [ ] Opsiyoneller | Tamper anahtarı, 3D baskı kasa, Android uygulaması (zaman kalırsa) | 🛒 |
 
 ---
