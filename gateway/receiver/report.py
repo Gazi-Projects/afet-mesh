@@ -9,7 +9,13 @@ KIND_SOS = 2
 KIND_SENSOR = 3
 KIND_FIELD = 4  # saha raporu: GPS konumu, hareketsizlik, güç (firmware/core/field_report.h ile aynı düzen)
 KIND_NEIGH = 5  # komşu raporu: duyulan komşuların RSSI/SNR ortalaması (firmware/core/neigh_report.h)
-KIND_NAMES = {KIND_STATUS: "durum", KIND_SOS: "SOS", KIND_SENSOR: "sensör", KIND_FIELD: "saha", KIND_NEIGH: "komşu"}
+KIND_HEALTH = 6  # sağlık raporu: sekme gecikmesi (RTT) ve kare sayaçları (firmware/core/health_report.h)
+KIND_NAMES = {KIND_STATUS: "durum", KIND_SOS: "SOS", KIND_SENSOR: "sensör", KIND_FIELD: "saha", KIND_NEIGH: "komşu",
+              KIND_HEALTH: "sağlık"}
+HEALTH_FORMAT = ">BBIHHHHHHHHHHHHB"
+HEALTH_BYTES = struct.calcsize(HEALTH_FORMAT)
+HEALTH_FIELDS = ("uptime_s", "rtt_last_ms", "rtt_avg_ms", "rtt_max_ms", "rtt_samples", "tx", "acked", "retx",
+                 "drop_retry", "drop_no_route", "drop_security", "rx_crc", "rx_filtered", "faults")
 NEIGH_ENTRY = ">BbbB"  # komşu kimliği, RSSI dBm, SNR*4, yaş sn
 NEIGH_ENTRY_BYTES = struct.calcsize(NEIGH_ENTRY)
 NEIGH_MAX = 4
@@ -47,6 +53,21 @@ def encode_neigh_report(code, links):
     for nbr, rssi, snr, age in links:
         out += struct.pack(NEIGH_ENTRY, nbr, rssi, SNR_UNKNOWN if snr is None else round(snr * 4), age)
     return out
+
+
+def encode_health_report(code, **v):
+    """Testler ve sahte radyo için; gerçekte düğüm üretir. Verilmeyen alan 0."""
+    return struct.pack(HEALTH_FORMAT, KIND_HEALTH, code, *(v.get(f, 0) for f in HEALTH_FIELDS))
+
+
+def _decode_health(payload):
+    if len(payload) != HEALTH_BYTES:
+        raise ValueError("sağlık raporu 31 bayt olmalı")
+    vals = struct.unpack(HEALTH_FORMAT, payload)
+    health = dict(zip(HEALTH_FIELDS, vals[2:]))
+    return {"kind": KIND_HEALTH, "x": None, "y": None, "battery": None, "code": vals[1], "text": "",
+            "lat": None, "lon": None, "sats": None, "hdop": None, "still_s": None, "bus_mv": None, "cur_ma": None,
+            "flags": 0, "health": health}
 
 
 def _decode_neigh(payload):
@@ -87,6 +108,8 @@ def _decode_field(payload):
 def decode_report(payload):
     if payload and payload[0] == KIND_NEIGH:
         return _decode_neigh(payload)
+    if payload and payload[0] == KIND_HEALTH:
+        return _decode_health(payload)
     if len(payload) < REPORT_BYTES:
         raise ValueError("rapor çok kısa")
     if payload[0] == KIND_FIELD:

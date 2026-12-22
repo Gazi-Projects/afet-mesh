@@ -55,6 +55,15 @@ CREATE TABLE IF NOT EXISTS link_samples (
     age_s INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_link_pair ON link_samples(src, nbr);
+CREATE TABLE IF NOT EXISTS health_samples (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    src INTEGER NOT NULL,
+    uptime_s INTEGER, rtt_last_ms INTEGER, rtt_avg_ms INTEGER, rtt_max_ms INTEGER, rtt_samples INTEGER,
+    tx INTEGER, acked INTEGER, retx INTEGER, drop_retry INTEGER, drop_no_route INTEGER, drop_security INTEGER,
+    rx_crc INTEGER, rx_filtered INTEGER, faults INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_health_src ON health_samples(src);
 CREATE TABLE IF NOT EXISTS outbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     uid TEXT NOT NULL UNIQUE,
@@ -170,6 +179,26 @@ class Database:
             sql += " WHERE " + " AND ".join(c for c, _ in conds)
             args = [v for _, v in conds]
         return self._all(sql + " ORDER BY id", args)
+
+    # ---- düğüm sağlık raporları (RTT ve sayaçlar) ----
+    HEALTH_COLS = ("uptime_s", "rtt_last_ms", "rtt_avg_ms", "rtt_max_ms", "rtt_samples", "tx", "acked", "retx",
+                   "drop_retry", "drop_no_route", "drop_security", "rx_crc", "rx_filtered", "faults")
+
+    def add_health(self, ts, src, h):
+        with self.lock:
+            self.conn.execute(
+                "INSERT INTO health_samples(ts, src, " + ", ".join(self.HEALTH_COLS) + ") VALUES (?,?," +
+                ",".join("?" * len(self.HEALTH_COLS)) + ")", (ts, src, *(h[c] for c in self.HEALTH_COLS)))
+            self.conn.commit()
+
+    def health_samples(self, src=None):
+        if src is None:
+            return self._all("SELECT * FROM health_samples ORDER BY id")
+        return self._all("SELECT * FROM health_samples WHERE src=? ORDER BY id", (src,))
+
+    def health_latest(self):
+        return self._all("SELECT h.* FROM health_samples h JOIN (SELECT src, MAX(id) AS m FROM health_samples "
+                         "GROUP BY src) g ON h.id = g.m ORDER BY h.src")
 
     # ---- alarmlar ve istatistik ----
     def add_alarm(self, ts, src, kind, detail=""):

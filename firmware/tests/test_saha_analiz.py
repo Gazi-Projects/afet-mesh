@@ -76,3 +76,15 @@ def test_save_writes_files(tmp_path, monkeypatch):
     veri, grafik = sa.save("deneme", samples, 100)
     assert os.path.getsize(veri) > 0 and os.path.getsize(grafik) > 0
     assert "en uzak" in sa.summary(samples, origin, 100)
+
+
+def test_health_summary(tmp_path):
+    from gateway.receiver.report import encode_health_report, decode_report
+    db_path = make_db(tmp_path, [(2, 1, 50, -60)])
+    db = Database(db_path)
+    h = decode_report(encode_health_report(1, uptime_s=500, rtt_avg_ms=900, rtt_max_ms=2100, rtt_samples=8, tx=50,
+                                           acked=40, retx=10, drop_retry=2))["health"]
+    db.add_health(1000.0, 2, h)
+    db.conn.close()
+    text = sa.health_summary(db_path)
+    assert "düğüm 2" in text and "0.95" in text and "0.20" in text and "RTT ort 900 ms" in text

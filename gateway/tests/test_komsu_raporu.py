@@ -34,3 +34,19 @@ def test_neighbor_report_does_not_overwrite_last_kind():
     gw.on_frame(encode(node.seal(1, 1, PacketType.DATA, encode_field_report(1, still_s=5))), rssi=-70)
     gw.on_frame(encode(node.seal(1, 1, PacketType.DATA, encode_neigh_report(2, [(1, -70, None, 3)]))), rssi=-70)
     assert db.nodes()[0]["last_kind"] == KIND_FIELD
+
+
+def test_health_report_stored_and_exposed():
+    from gateway.receiver.report import encode_health_report
+    db = Database()
+    gw = Gateway(db, KEY)
+    node = Sender(3, KEY, PersistentCounter({}, block=64))
+    for code, retx in ((1, 2), (2, 5)):
+        raw = encode_health_report(code, uptime_s=100 * code, rtt_avg_ms=800, rtt_samples=4, tx=40 * code, acked=30 * code,
+                                   retx=retx)
+        assert gw.on_frame(encode(node.seal(1, 1, PacketType.DATA, raw)), rssi=-70)
+    assert len(db.health_samples(3)) == 2
+    last = db.health_latest()[0]
+    assert (last["src"], last["retx"], last["rtt_avg_ms"], last["uptime_s"]) == (3, 5, 800, 200)
+    api = TestClient(create_app(db)).get("/api/node_health").json()
+    assert api[0]["acked"] == 60

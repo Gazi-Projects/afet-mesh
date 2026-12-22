@@ -147,6 +147,8 @@ class Gateway:
                 self.db.touch_node(pkt.src, now, rssi, report=report)
                 if report.get("links"):
                     self.db.add_links(now, pkt.src, report["links"])
+                if report.get("health"):
+                    self.db.add_health(now, pkt.src, report["health"])
                 self._still_check(pkt.src, report, now)
                 self.db.enqueue(uid, {"uid": uid, "src": pkt.src, "counter": counter, "kind": KIND_NAMES[report["kind"]],
                                       "x": report["x"], "y": report["y"], "battery": report["battery"],

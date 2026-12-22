@@ -65,6 +65,11 @@ def create_app(db, clock=time.time, mock=None):
         """Düğümler arası son RSSI/SNR ölçümleri (komşu raporlarından)."""
         return db.links_latest()
 
+    @app.get("/api/node_health")
+    def api_node_health():
+        """Düğümlerin son sağlık raporu: sekme gecikmesi (RTT) ve kare sayaçları."""
+        return db.health_latest()
+
     @app.get("/api/messages")
     def api_messages(limit: int = 50, after_id: int = 0):
         limit = max(1, min(limit, 500))

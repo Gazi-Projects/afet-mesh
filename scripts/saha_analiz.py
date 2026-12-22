@@ -156,6 +156,26 @@ def save(name, samples, width):
     return veri, grafik
 
 
+def health_summary(db_path):
+    """Her düğümün son sağlık raporundan: sekme teslim oranı, yeniden gönderim oranı, sekme gecikmesi (RTT).
+    Sayaçlar açılıştan beri birikir (16 bit); açılış süresi küçüldüyse düğüm yeniden başlamıştır."""
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute("SELECT h.* FROM health_samples h JOIN (SELECT src, MAX(id) AS m FROM health_samples "
+                        "GROUP BY src) g ON h.id = g.m ORDER BY h.src").fetchall()
+    conn.close()
+    lines = []
+    for r in rows:
+        done = r["acked"] + r["drop_retry"]
+        hop = f"{r['acked'] / done:.2f}" if done else "-"
+        retx = f"{r['retx'] / r['tx']:.2f}" if r["tx"] else "-"
+        lines.append(f"düğüm {r['src']}: sekme teslim {hop} (onay {r['acked']}, vazgeçilen {r['drop_retry']}), "
+                     f"yeniden gönderim oranı {retx}, RTT ort {r['rtt_avg_ms']} ms maks {r['rtt_max_ms']} ms "
+                     f"({r['rtt_samples']} örnek), CRC hatalı {r['rx_crc']}, süzülen {r['rx_filtered']}, "
+                     f"modül arızası {r['faults']}, açılıştan beri {r['uptime_s']} sn")
+    return "\n".join(lines)
+
+
 def parse_time(text):
     return time.mktime(time.strptime(text, "%Y-%m-%d %H:%M"))
 
@@ -171,6 +191,9 @@ def main():
     width = opt("--aralik", int, 100)
     samples, origin = load_samples(argv[0], opt("--dugum", int), opt("--bas", parse_time), opt("--son", parse_time))
     print(summary(samples, origin, width))
+    hs = health_summary(argv[0])
+    if hs:
+        print("--- düğüm sağlığı (son rapor) ---\n" + hs)
     name = opt("--kaydet")
     if name and samples:
         veri, grafik = save(name, samples, width)

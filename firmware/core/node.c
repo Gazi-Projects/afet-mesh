@@ -175,6 +175,7 @@ static void send_tracked(afet_node_t *n, uint8_t origin, uint16_t seq, const uin
             p->len = len;
             p->tries = 0;
             p->deadline_ms = now_ms + n->cfg.ack_timeout_ms;
+            p->sent_ms = now_ms;
             mac_send(n, frame, len, 0, now_ms);
             return;
         }
@@ -307,6 +308,16 @@ static void handle_ack(afet_node_t *n, afet_packet_t *p, uint32_t now_ms)
     if (p->payload_len == 3) {
         afet_pending_t *e = pending_find(n, p->payload[0], (uint16_t)(((uint16_t)p->payload[1] << 8) | p->payload[2]));
         if (e) {
+            if (e->tries == 0 && e->origin == n->id) {
+                uint32_t rtt = now_ms - e->sent_ms;
+                afet_stats_t *s = &n->stats;
+                s->rtt_last_ms = rtt;
+                s->rtt_avg_ms = s->rtt_samples ? s->rtt_avg_ms + (rtt >> 2) - (s->rtt_avg_ms >> 2) : rtt; /* alfa 1/4 */
+                if (rtt > s->rtt_max_ms) {
+                    s->rtt_max_ms = rtt;
+                }
+                s->rtt_samples++;
+            }
             e->used = 0;
             n->stats.acked++;
         }

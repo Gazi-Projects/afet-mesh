@@ -90,3 +90,57 @@ def test_python_roundtrip_and_validation():
     with pytest.raises(ValueError):
         decode_report(bytes([5, 0, 5]) + b"\x00" * 20)  # 5 komşu: sınır dışı
     assert decode_report(encode_neigh_report(1, []))["links"] == []
+
+
+# ---------------- sağlık raporu ve RTT (adım 40-41) ----------------
+def test_rtt_measured_on_first_transmission_ack(L):
+    # zincir: gateway - düğüm 2 - düğüm 3. Düğüm 3 rapor yollar; ACK geri gelince sekme gecikmesi ölçülür
+    sim, mesh, _ = build_c_mesh(L, [(0, 0), (300, 0), (600, 0)], 1, KEY)
+    sim.run(until=60)
+    for k in range(5):
+        mesh[2].send_data(bytes([1, 0, 0, 0, 0, 90, k]))
+        sim.run(until=sim.now + 10)
+    st = mesh[2].info()["stats"]
+    assert st.rtt_samples >= 3
+    assert 0 < st.rtt_last_ms < 2000 and st.rtt_avg_ms > 0 and st.rtt_max_ms >= st.rtt_avg_ms
+    assert st.acked >= st.rtt_samples
+
+
+def test_retransmitted_frames_not_counted_in_rtt(L):
+    # tüm kareler %60 kayıpla gidiyor: yeniden gönderimler olur, ama yalnızca ilk gönderimde onaylananlar sayılır
+    sim, mesh, _ = build_c_mesh(L, [(0, 0), (300, 0)], 3, KEY, loss=0.6)
+    sim.run(until=80)
+    for k in range(30):
+        mesh[1].send_data(bytes([1, 0, 0, 0, 0, 90, k]))
+        sim.run(until=sim.now + 6)
+    st = mesh[1].info()["stats"]
+    assert st.retx > 0
+    assert st.rtt_samples < st.acked  # onayların bir kısmı yeniden gönderimden geldi, örneklenmedi
+
+
+def test_health_report_roundtrip_with_python_decoder(L):
+    L.afet_node_health_pack.argtypes = [c_mesh.vp, c_mesh.u32, c_mesh.u32, c_mesh.u32, c_mesh.u8, c_mesh.u8, C.c_char_p]
+    L.afet_node_health_pack.restype = C.c_size_t
+    sim, mesh, _ = build_c_mesh(L, [(0, 0), (300, 0)], 1, KEY)
+    sim.run(until=60)
+    mesh[1].send_data(bytes([1, 0, 0, 0, 0, 90, 1]))
+    sim.run(until=sim.now + 10)
+    out = C.create_string_buffer(64)
+    n = L.afet_node_health_pack(mesh[1].buf, 123456, 7, 9, 2, 5, out)
+    assert n == 31
+    from gateway.receiver.report import KIND_HEALTH
+    r = decode_report(out.raw[:n])
+    h = r["health"]
+    assert r["kind"] == KIND_HEALTH and r["code"] == 5
+    assert (h["uptime_s"], h["rx_crc"], h["rx_filtered"], h["faults"]) == (123456, 7, 9, 2)
+    st = mesh[1].info()["stats"]
+    assert (h["tx"], h["acked"], h["retx"], h["rtt_samples"], h["rtt_avg_ms"]) == (st.tx_frames, st.acked, st.retx,
+                                                                                 st.rtt_samples, st.rtt_avg_ms)
+
+
+def test_health_rejects_wrong_length():
+    from gateway.receiver.report import encode_health_report
+    raw = encode_health_report(1, rtt_avg_ms=300)
+    assert decode_report(raw)["health"]["rtt_avg_ms"] == 300
+    with pytest.raises(ValueError):
+        decode_report(raw[:-1])

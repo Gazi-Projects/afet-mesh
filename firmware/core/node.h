@@ -35,6 +35,9 @@ typedef struct {
     uint32_t tx_frames, rx_frames, acked, retx, backoffs;
     uint32_t drop_ttl, drop_no_route, drop_retry, drop_pending_full, drop_security;
     uint32_t delivered, sec_alarms;
+    /* Sekme gecikmesi: kendi DATA'mızın ilk gönderimden (hazırlandığı an; CSMA ve görev çevrimi beklemesi dahil)
+     * ACK'e geçen süre. Yeniden gönderilen kareler sayılmaz (hangi gönderimin onaylandığı belli değil). */
+    uint32_t rtt_samples, rtt_last_ms, rtt_avg_ms, rtt_max_ms;
 } afet_stats_t;
 
 typedef struct {
@@ -43,6 +46,7 @@ typedef struct {
     uint8_t frame[AFET_MAX_FRAME];
     uint8_t len, tries;
     uint32_t deadline_ms;
+    uint32_t sent_ms;
 } afet_pending_t;
 
 typedef struct {

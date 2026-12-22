@@ -3,6 +3,7 @@
 #include "board.h"
 #include "field_report.h"
 #include "flash_counter.h"
+#include "health_report.h"
 #include "neigh_report.h"
 #include "node.h"
 #include "spi.h"
@@ -49,6 +50,7 @@
 #define SUMMARY_AT_MS 80000u
 #define HEALTH_PERIOD_MS 1000u
 #define TXQ_SLOTS 4
+#define HEALTH_EVERY 8u /* her 8. raporda bir sağlık raporu (RTT ve sayaçlar) */
 #define NEIGH_EVERY 4u /* her 4. raporda bir komşu raporu (görev çevrimi: ek yayın payı küçük kalır) */
 #define IMU_PERIOD_MS 200u
 #define INA_PERIOD_MS 1000u
@@ -404,6 +406,12 @@ int main(void)
                         uint8_t nb[AFET_NEIGH_REPORT_MAX_BYTES];
                         size_t nlen = afet_neigh_pack(node.neigh, AFET_MAX_NEIGH, now, ncfg.timeout_ms, (uint8_t)sent_data, nb);
                         afet_node_send_data(&node, nb, nlen, now);
+                    }
+                    if (sent_data % HEALTH_EVERY == 2) {
+                        uint8_t hb[AFET_HEALTH_BYTES];
+                        afet_health_extra_t hx = {now / 1000u, rx_crc, rx_filtered, (uint8_t)(faults > 255 ? 255 : faults)};
+                        afet_health_pack(&node.stats, &hx, (uint8_t)sent_data, hb);
+                        afet_node_send_data(&node, hb, sizeof(hb), now);
                     }
                     log_s("veri yollandı #");
                     log_u(sent_data);

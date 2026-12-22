@@ -97,8 +97,8 @@ Amaç: ölçümleri güvenilir yapmak ve ağı sahada daha dayanıklı kılmak. 
 | # | Adım | Ne yapılır / çıktı | Durum |
 |---|------|--------------------|-------|
 | 39 | [~] Komşu RSSI/SNR raporu | Düğüm her komşu için RSSI/SNR üstel ortalaması tutar, her 4. raporda en güçlü 4 komşuyu rapor türü 5 ile yollar; gateway `link_samples` tablosuna yazar (`/api/links`). Bilgisayarda test edildi, kartta bekliyor | ✅ |
-| 40 | [ ] Gecikme (RTT) ölçümü | Düğüm DATA gönderiminden ACK'e geçen süreyi ölçüp rapora koyar | ✅ |
-| 41 | [ ] Düğüm sağlık sayaçları | Gönderilen, yeniden gönderilen, düşen kare, CRC hatası, süzülen sayısı rapora girer; bağlantı bazlı PDR hesaplanır | ✅ |
+| 40 | [~] Gecikme (RTT) ölçümü | Düğüm kendi DATA'sının ilk gönderiminden sekme ACK'ine geçen süreyi ölçer (CSMA ve görev çevrimi beklemesi dahil, yeniden gönderilenler sayılmaz); son/ortalama/en büyük RTT sağlık raporunda (tür 6). Bilgisayarda test edildi, kartta bekliyor. Not: bu sekme gecikmesidir; çok sekmeli uçtan uca gecikme için saat eşitlemesi gerekir | ✅ |
+| 41 | [~] Düğüm sağlık sayaçları | Gönderilen, onaylanan, yeniden gönderilen, vazgeçilen, yol yok, güvenlik düşen, CRC hatalı, süzülen, modül arızası ve açılış süresi sağlık raporunda (her 8. raporda bir); gateway `health_samples` tablosuna yazar (`/api/node_health`), `saha_analiz.py` sekme teslim oranı ve yeniden gönderim oranını çıkarır. Kartta bekliyor | ✅ |
 | 42 | [ ] GPS süzme | HDOP > 2,5 veya uydu < 5 ise konum kabul edilmez; sabit durakta örnek ortalaması | ✅ |
 | 43 | [ ] Gateway'de SNR kaydı | Gateway doğrudan aldığı raporların SNR'ını da veritabanına yazar | ✅ |
 | 44 | [ ] SF seçeneği | SF7/SF9/SF10 derleme bayrağı ve gateway `--sf`; menzil ve gecikme karşılaştırması | ✅ |

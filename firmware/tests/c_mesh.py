@@ -30,7 +30,8 @@ class RadioIf(C.Structure):
 
 class Stats(C.Structure):
     _fields_ = [(n, u32) for n in ("tx_frames", "rx_frames", "acked", "retx", "backoffs", "drop_ttl", "drop_no_route",
-                                   "drop_retry", "drop_pending_full", "drop_security", "delivered", "sec_alarms")]
+                                   "drop_retry", "drop_pending_full", "drop_security", "delivered", "sec_alarms",
+                                   "rtt_samples", "rtt_last_ms", "rtt_avg_ms", "rtt_max_ms")]
 
 
 def setup_node_api(lib):
