@@ -24,7 +24,7 @@ SNR_UNKNOWN = -128
 # tür, x, y, pil %, kod, enlem (mikroderece), boylam, uydu, hdop*10, hareketsiz sn, bus mV, akım mA, bayraklar
 FIELD_FORMAT = ">BhhBBiiBBHHhB"
 FIELD_BYTES = struct.calcsize(FIELD_FORMAT)
-FLAG_GPS, FLAG_IMU, FLAG_INA = 1, 2, 4
+FLAG_GPS, FLAG_IMU, FLAG_INA, FLAG_CAL = 1, 2, 4, 8
 BATTERY_UNKNOWN = 255
 MAX_TEXT = 24
 
@@ -91,7 +91,7 @@ def _decode_field(payload):
     if len(payload) != FIELD_BYTES:
         raise ValueError("saha raporu 24 bayt olmalı")
     (_, _, _, battery, code, lat, lon, sats, hdop, still, bus_mv, cur_ma, flags) = struct.unpack(FIELD_FORMAT, payload)
-    if flags & ~(FLAG_GPS | FLAG_IMU | FLAG_INA):
+    if flags & ~(FLAG_GPS | FLAG_IMU | FLAG_INA | FLAG_CAL):
         raise ValueError("bilinmeyen bayrak")
     has_gps = bool(flags & FLAG_GPS)
     if has_gps and not (-90_000_000 <= lat <= 90_000_000 and -180_000_000 <= lon <= 180_000_000):

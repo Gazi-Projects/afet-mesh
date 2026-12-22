@@ -18,6 +18,7 @@
 #include "ina219.h"
 #include "mpu6050.h"
 #include "gps_filter.h"
+#include "imu_calib.h"
 #include "nmea.h"
 #include "uart.h"
 #endif
@@ -62,6 +63,7 @@
 #define TXQ_SLOTS 4
 #define HEALTH_EVERY 8u /* her 8. raporda bir sağlık raporu (RTT ve sayaçlar) */
 #define NEIGH_EVERY 4u /* her 4. raporda bir komşu raporu (görev çevrimi: ek yayın payı küçük kalır) */
+#define STILL_CAL_S 3u /* bu kadar sn hareketsizse IMU kalibrasyonu öğrenir */
 #define STILL_AVG_S 10u /* bu kadar sn hareketsizse GPS konumları ortalanır */
 #define IMU_PERIOD_MS 200u
 #define INA_PERIOD_MS 1000u
@@ -121,6 +123,7 @@ static nmea_t nmea;
 static gps_fix_t fix;
 static gpsf_t gpsf;
 static afet_motion_t motion;
+static imucal_t imucal;
 static ina219_sample_t ina_last;
 static int mpu_ok, ina_ok, mpu_fails, ina_fails;
 
@@ -135,6 +138,7 @@ static void sensors_init(uint32_t now)
     mpu_ok = mpu6050_init(&mpu, &mpu_hal, MPU6050_ADDR_AD0_LOW) == MPU6050_OK;
     ina_ok = ina219_init(&ina, &ina_hal, INA219_ADDR_DEFAULT) == INA219_OK;
     afet_motion_init(&motion, now);
+    imucal_init(&imucal);
     log_s(mpu_ok ? "IMU hazır\n" : "IMU yok (0x68)\n");
     log_s(ina_ok ? "INA219 hazır\n" : "INA219 yok (0x40)\n");
 }
@@ -156,9 +160,14 @@ static void sensors_poll(uint32_t now)
         mpu6050_sample_t s;
         if (mpu6050_read(&mpu, &s) == MPU6050_OK) {
             mpu_fails = 0;
-            int16_t acc[3] = {s.ax_mg, s.ay_mg, s.az_mg};
-            int32_t gyro[3] = {s.gx_mdps, s.gy_mdps, s.gz_mdps};
+            int16_t raw_acc[3] = {s.ax_mg, s.ay_mg, s.az_mg};
+            int32_t raw_gyro[3] = {s.gx_mdps, s.gy_mdps, s.gz_mdps};
+            int16_t acc[3];
+            int32_t gyro[3];
+            imucal_apply(&imucal, raw_acc, raw_gyro, acc, gyro); /* ofset ve ölçek düzeltmesi */
             afet_motion_update(&motion, acc, gyro, now);
+            /* hareketsizken (3 sn) ham veriden ofset ve ölçek öğrenilir */
+            imucal_update(&imucal, raw_acc, raw_gyro, afet_motion_still_s(&motion, now) >= STILL_CAL_S);
         } else if (++mpu_fails >= SENSOR_MAX_FAILS) {
             mpu_ok = 0;
             log_s("IMU okunamıyor, kapatıldı\n");
@@ -192,6 +201,9 @@ static size_t sensors_report(uint8_t *out, uint8_t code, uint32_t now)
     if (mpu_ok) {
         f.flags |= AFET_FIELD_FLAG_IMU;
         f.still_s = afet_motion_still_s(&motion, now);
+        if (imucal.has_bias) {
+            f.flags |= AFET_FIELD_FLAG_CAL;
+        }
     }
     if (ina_ok) {
         f.flags |= AFET_FIELD_FLAG_INA;

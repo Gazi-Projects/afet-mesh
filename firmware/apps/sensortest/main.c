@@ -1,5 +1,6 @@
 #include "board.h"
 #include "i2c.h"
+#include "imu_calib.h"
 #include "ina219.h"
 #include "mpu6050.h"
 #include "stm32f407.h"
@@ -9,6 +10,7 @@
  * varsa 20 sn boyunca saniyede 2 kez okur. Sonunda <BITTI> yazar.
  * Çıktıyı okumak: python scripts/flash.py sensortest --log --wait 25
  * Derleme: python scripts/build_firmware.py sensortest --mpu --ina
+ * Kartı bu 20 sn boyunca düz ve kıpırdatmadan tutun: jiroskop ofseti ve ivme ölçeği öğrenilir, sonunda yazılır.
  * LED: yeşil = MPU-6050 çalışıyor, turuncu = INA219 çalışıyor, kırmızı = hata. */
 
 #define RUN_MS 20000u
@@ -87,6 +89,8 @@ int main(void)
     board_led(0, mpu_ok);
     board_led(1, ina_ok);
 
+    imucal_t cal;
+    imucal_init(&cal);
     uint32_t t0 = board_millis(), next = t0;
     while (board_millis() - t0 < RUN_MS) {
         if (board_millis() < next) {
@@ -96,7 +100,16 @@ int main(void)
         if (mpu_ok) {
             mpu6050_sample_t s;
             if (mpu6050_read(&mpu, &s) == MPU6050_OK) {
-                log_s("IMU mg ");
+                /* kart hareketsiz tutulursa ofset ve ölçek öğrenilir (3 sn sonra); log kalibre değerleri gösterir */
+                int16_t raw_acc[3] = {s.ax_mg, s.ay_mg, s.az_mg};
+                int32_t raw_gyro[3] = {s.gx_mdps, s.gy_mdps, s.gz_mdps};
+                imucal_update(&cal, raw_acc, raw_gyro, 1);
+                int16_t ca[3];
+                int32_t cg[3];
+                imucal_apply(&cal, raw_acc, raw_gyro, ca, cg);
+                s.ax_mg = ca[0], s.ay_mg = ca[1], s.az_mg = ca[2];
+                s.gx_mdps = cg[0], s.gy_mdps = cg[1], s.gz_mdps = cg[2];
+                log_s(cal.has_bias ? "IMU(kal) mg " : "IMU mg ");
                 log_i(s.ax_mg);
                 log_c(' ');
                 log_i(s.ay_mg);
@@ -132,6 +145,17 @@ int main(void)
                 board_led(3, 1);
             }
         }
+    }
+    if (mpu_ok) {
+        log_s("gyro ofset mdps ");
+        log_i(cal.bias_mdps[0]);
+        log_c(' ');
+        log_i(cal.bias_mdps[1]);
+        log_c(' ');
+        log_i(cal.bias_mdps[2]);
+        log_s(" | ivme olcek q15 ");
+        log_i(cal.scale_q15);
+        log_c('\n');
     }
     log_s("<BITTI>\n");
     for (;;) {

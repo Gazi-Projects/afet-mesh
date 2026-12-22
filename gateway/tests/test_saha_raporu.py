@@ -127,3 +127,10 @@ def test_bridge_queue_and_remote_server_accept_field_report():
     app = server.create_app(api_key="k")
     r = TestClient(app).post("/ingest", json={"gateway": "gw-1", "messages": [body]}, headers={"x-api-key": "k"})
     assert r.status_code == 200
+
+
+def test_calibration_flag_accepted():
+    import struct
+    from gateway.receiver.report import FIELD_FORMAT, KIND_FIELD, FLAG_CAL, FLAG_IMU
+    raw = struct.pack(FIELD_FORMAT, KIND_FIELD, 0, 0, 255, 1, 0, 0, 0, 0, 12, 0, 0, FLAG_IMU | FLAG_CAL)
+    assert decode_report(raw)["flags"] == FLAG_IMU | FLAG_CAL
