@@ -134,7 +134,7 @@ class Gateway:
         self.db.count_status(status)
         out = []
         if status == "ok":
-            counter = self.rx.last[pkt.src]
+            counter = self.rx.accepted  # kabul edilen paketin kendi sayacı (geç gelende last değil)
             try:
                 report = decode_report(data)
             except ValueError as e:

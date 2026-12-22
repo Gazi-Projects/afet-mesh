@@ -17,6 +17,7 @@ from sim.routing import RoutingTable, link_cost, seq_newer  # noqa: E402
 from sim.security import PersistentCounter, Receiver, Sender  # noqa: E402
 from sim.wire import decode, encode  # noqa: E402
 
+DEBUG = False
 KEY = bytes(range(16))  # yalnızca test anahtarı
 
 
@@ -121,12 +122,13 @@ def test_sender_counter_never_goes_back_after_reboot(L):
 
 
 # ---------------- alıcı: rastgele olay dizisinde Python ile aynı karar ----------------
-def run_differential(L, rng, steps):
+def run_differential(L, rng, steps, resync=False):
     key = os.urandom(16)
     t = [0]
-    py = Receiver(key, clock=lambda: float(t[0]))
+    py = Receiver(key, clock=lambda: float(t[0]), resync=resync)
     rx = buf(L, "receiver")
     L.afet_receiver_init(rx, key)
+    L.afet_receiver_set_resync(rx, 1 if resync else 0)
     senders = {n: Sender(n, key, PersistentCounter({}, block=64)) for n in (2, 3, 4)}
     clone = Sender(3, key, PersistentCounter({}, block=64))
     pool, held, mism = [], [], []
@@ -163,6 +165,8 @@ def run_differential(L, rng, steps):
         good = st_c == st_py and alarm_c == (len(py.alarms) > n_alarm)
         if good and st_py == "ok":
             good = payload_of(c) == data_py
+        if resync and DEBUG:
+            print(step, t[0], pkt.src, st_py, st_c, len(py.resyncs), py.last.get(pkt.src))
         if not good:
             mism.append((step, st_py, st_c))
     return mism
@@ -171,6 +175,37 @@ def run_differential(L, rng, steps):
 def test_receiver_differential_vs_python(L):
     for seed in range(15):
         assert run_differential(L, random.Random(seed), 500) == []
+
+
+def test_receiver_differential_with_resync(L):
+    for seed in range(15):
+        m = run_differential(L, random.Random(seed), 500, resync=True)
+        assert m == [], (seed, m)
+
+
+def test_c_relay_resyncs_after_long_gap(L):
+    """Röle uzun süre kopuk kalıp komşunun sayacı 1024'ten fazla ilerleyince komşuyu geri almalı."""
+    rx = buf(L, "receiver")
+    L.afet_receiver_init(rx, KEY)
+    L.afet_receiver_set_resync(rx, 1)
+    node = Sender(2, KEY, PersistentCounter({}, block=64))
+    assert open_c(L, rx, node.seal(1, 1, PacketType.DATA, b"a"), 0)[0] == "ok"
+    for _ in range(3000):  # röle duymazken düğüm 3000 kare üretti
+        node.seal(1, 1, PacketType.DATA, b"x")
+    t = 300_000
+    got = [open_c(L, rx, node.seal(1, 1, PacketType.DATA, b"b"), t + i * 1000)[0] for i in range(4)]
+    assert got == ["jump", "jump", "ok", "ok"]  # 3. tutarlı karede kabul
+
+
+def test_c_without_resync_stays_locked(L):
+    rx = buf(L, "receiver")
+    L.afet_receiver_init(rx, KEY)
+    node = Sender(2, KEY, PersistentCounter({}, block=64))
+    open_c(L, rx, node.seal(1, 1, PacketType.DATA, b"a"), 0)
+    for _ in range(3000):
+        node.seal(1, 1, PacketType.DATA, b"x")
+    got = {open_c(L, rx, node.seal(1, 1, PacketType.DATA, b"b"), 300_000 + i * 1000)[0] for i in range(5)}
+    assert got == {"jump"}
 
 
 def test_receiver_alarm_once_like_python(L):

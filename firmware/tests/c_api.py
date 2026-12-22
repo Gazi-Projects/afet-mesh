@@ -25,6 +25,7 @@ def setup(lib):
     lib.afet_sender_init.argtypes = [vp, C.c_char_p, u8, u32, u32, PERSIST, vp]
     lib.afet_sender_seal.argtypes = [vp, C.POINTER(Packet), C.POINTER(u32)]
     lib.afet_receiver_init.argtypes = [vp, C.c_char_p]
+    lib.afet_receiver_set_resync.argtypes = [vp, C.c_int]
     lib.afet_receiver_open.argtypes = [vp, C.POINTER(Packet), u32, C.POINTER(u8), C.POINTER(u32)]
     lib.afet_receiver_open.restype = C.c_int
     for n in ("sender", "receiver", "routing", "duty"):

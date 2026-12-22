@@ -75,6 +75,45 @@ void afet_receiver_init(afet_receiver_t *r, const uint8_t key[16])
     afet_ccm_init(&r->ccm, key);
 }
 
+void afet_receiver_set_resync(afet_receiver_t *r, int on)
+{
+    r->resync = on ? 1 : 0;
+}
+
+/* Kaynaktan son geçerli kare yeterince önce mi kabul edildi? Kayıt yoksa sessiz sayılır. */
+static int peer_quiet(const afet_peer_t *p, uint32_t now_ms)
+{
+    int any = 0;
+    uint32_t newest_age = 0xFFFFFFFFu;
+    for (int i = 0; i < AFET_HIST; i++) {
+        if (p->hist[i].used) {
+            uint32_t age = now_ms - p->hist[i].t_ms;
+            if (!any || age < newest_age) {
+                newest_age = age;
+            }
+            any = 1;
+        }
+    }
+    return !any || newest_age >= AFET_RESYNC_QUIET_MS;
+}
+
+/* Büyük ileri sıçrama gelen karede çağrılır. 1 = bu kare yeni sayaç olarak kabul edilsin. */
+static int resync_step(afet_peer_t *p, uint32_t c)
+{
+    uint8_t count = 0;
+    if (p->pend_n && c == p->pend_c) {
+        return 0;  /* aynı kare yeniden gönderildi, sayılmaz */
+    }
+    count = (p->pend_n && c > p->pend_c && c - p->pend_c <= AFET_MAX_JUMP) ? (uint8_t)(p->pend_n + 1) : 1;
+    p->pend_n = count;
+    p->pend_c = c;
+    if (count >= AFET_RESYNC_FRAMES) {
+        p->pend_n = 0;
+        return 1;
+    }
+    return 0;
+}
+
 static afet_peer_t *find_peer(afet_receiver_t *r, uint8_t src)
 {
     for (int i = 0; i < AFET_MAX_SRC; i++) {
@@ -160,7 +199,7 @@ afet_sec_status_t afet_receiver_open(afet_receiver_t *r, afet_packet_t *pkt, uin
                                      uint32_t *counter_out)
 {
     uint8_t nonce[AFET_CCM_NONCE], aad[5], plain[AFET_MAX_PAYLOAD];
-    uint32_t cands[3];
+    uint32_t cands[3 + AFET_RESYNC_MAX_WRAPS];
     int ncand = 0;
     afet_peer_t *peer = find_peer(r, pkt->src);
     int has_last = peer && peer->has_last;
@@ -174,6 +213,11 @@ afet_sec_status_t afet_receiver_open(afet_receiver_t *r, afet_packet_t *pkt, uin
     cands[ncand++] = (base | pkt->seq) + 0x10000u;
     if (base) {
         cands[ncand++] = (base | pkt->seq) - 0x10000u;
+    }
+    if (r->resync && has_last) {
+        for (uint32_t k = 2; k <= AFET_RESYNC_MAX_WRAPS; k++) {
+            cands[ncand++] = (base | pkt->seq) + k * 0x10000u;
+        }
     }
     aad_for(aad, pkt);
 
@@ -194,10 +238,20 @@ afet_sec_status_t afet_receiver_open(afet_receiver_t *r, afet_packet_t *pkt, uin
         }
         if (!has_last || c > last) {
             if (has_last && c - last > AFET_MAX_JUMP) {
-                if (note_event(peer, now_ms) && alarm) {
-                    *alarm = 1;
+                if (r->resync && peer_quiet(peer, now_ms)) {
+                    if (!resync_step(peer, c)) {
+                        return AFET_SEC_JUMP;  /* eşitleme sürüyor: alarm sayılmaz */
+                    }
+                    for (int i = 0; i < AFET_HIST; i++) {
+                        peer->hist[i].used = 0;
+                    }
+                } else {
+                    peer->pend_n = 0;
+                    if (note_event(peer, now_ms) && alarm) {
+                        *alarm = 1;
+                    }
+                    return AFET_SEC_JUMP;
                 }
-                return AFET_SEC_JUMP;
             }
             peer->has_last = 1;
             peer->last = c;

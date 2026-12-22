@@ -37,6 +37,7 @@ void afet_node_init(afet_node_t *n, uint8_t id, uint8_t is_gateway, const afet_n
     n->radio = *radio;
     afet_sender_init(&n->sender, key, id, stored_counter, cfg->counter_block, persist, persist_ctx);
     afet_receiver_init(&n->receiver, key);
+    afet_receiver_set_resync(&n->receiver, 1);  /* röle uzun süre kopuk kalsa da komşusunu geri alsın */
     afet_routing_init(&n->routing, id, cfg->timeout_ms);
     n->next_hello_ms = now_ms + n->radio.rand32(n->radio.ctx) % (cfg->hello_period_ms + 1);
 }

@@ -16,6 +16,10 @@ enum { AFET_HELLO = 1, AFET_DATA = 2, AFET_ACK = 3, AFET_RERR = 4 };
 /* Güvenlik */
 #define AFET_MAX_JUMP 1024u
 #define AFET_LATE_WINDOW 32u
+/* Sayaç eşitleme (sim/security.py ile aynı): uzun süre sessiz kalan kaynaktan büyük sıçrama, art arda 3 tutarlı kare gelirse kabul */
+#define AFET_RESYNC_QUIET_MS 120000u
+#define AFET_RESYNC_FRAMES 3u
+#define AFET_RESYNC_MAX_WRAPS 9u
 #define AFET_DUP_WINDOW_MS 30000u
 #define AFET_ALARM_WINDOW_MS 60000u
 #define AFET_ALARM_COUNT 3u

@@ -48,3 +48,9 @@ Kalan risk: anahtarı çalan bir saldırgan, meşru düğüm sessizken sayacı i
 - **Çalınmış anahtarla ileri sayaç:** klon, meşru düğümün sayacının biraz ilerisinde (1024'ten az) başlarsa kabul edilir ve meşru düğümün sonraki kareleri reddedilir.
 - **4 baytlık etiket:** rastgele tahminle kabul olasılığı kare başına 2^-32. LoRa'nın düşük hızı ve duty cycle sınırı nedeniyle saldırganın deneme sayısı sınırlıdır (20000 denemede 0 kabul).
 - **Replay penceresi:** yalnızca son 64 kare özdeş mi diye karşılaştırılır; daha eski tekrarlar `regression` olarak sınıflanır.
+
+## Sıra dışı gelen mesaj ve röle sayaç eşitlemesi
+
+- **Geç gelen mesajın kaydı:** Çok sekmeli ağda paketler sıra değiştirebilir. Geç kabul penceresinden giren paketin kaydı artık paketin kendi sayacıyla yapılır (`Receiver.accepted`). Önceden en yüksek sayaç kullanıldığı için bu mesaj, daha önce kaydedilmiş bir mesajla aynı kimliği alıp sessizce atılıyordu ve düğüm onu teslim edilmiş sanıyordu. Test: `gateway/tests/test_gec_gelen.py`.
+- **Rölelerde eşitleme:** Gateway'deki sayaç eşitleme (sessizlik 120 sn, art arda 3 tutarlı kare, en çok 9 sarma) C alıcısına da eklendi ve düğüm kodunda açık. Röle uzun süre kopuk kalsa da komşusunu geri alır; sessiz olmayan kaynağın sıçraması yine alarm üretir. Python ile C aynı davranır (`firmware/tests/test_c_core.py`).
+- Bilinen küçük fark: geçmiş tablosu 64 girişi aşınca Python simülasyonu geç kabul edilen kayıtları sınırsız tutar, C sınırlıdır. Gerçek davranış C'dir.

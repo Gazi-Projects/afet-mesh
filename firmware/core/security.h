@@ -47,6 +47,8 @@ typedef struct {
     uint8_t src;
     uint8_t has_last;
     uint32_t last;
+    uint8_t pend_n;      /* eşitleme: art arda tutarlı sıçrama sayısı */
+    uint32_t pend_c;     /* eşitleme: son sıçrama sayacı */
     afet_hist_t hist[AFET_HIST];
     uint32_t events[AFET_EVENTS];
     uint8_t event_n;
@@ -57,9 +59,11 @@ typedef struct {
 typedef struct {
     afet_ccm_ctx ccm;
     afet_peer_t peers[AFET_MAX_SRC];
+    uint8_t resync;  /* 1: sayaç eşitleme açık (röleler ve gateway için) */
 } afet_receiver_t;
 
 void afet_receiver_init(afet_receiver_t *r, const uint8_t key[16]);
+void afet_receiver_set_resync(afet_receiver_t *r, int on);
 
 /* pkt mühürlü gelir; durum OK ise payload yerinde çözülmüş olur. *alarm, klon alarmı üretildiyse 1 olur. */
 afet_sec_status_t afet_receiver_open(afet_receiver_t *r, afet_packet_t *pkt, uint32_t now_ms, uint8_t *alarm,

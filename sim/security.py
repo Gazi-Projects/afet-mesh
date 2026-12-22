@@ -83,6 +83,7 @@ class Receiver:
         self.pending = {}  # kaynak -> (art arda tutarlı kare sayısı, son sayaç)
         self.resyncs = []  # (kaynak, eski sayaç, yeni sayaç)
         self.last = {}
+        self.accepted = None  # son kabul edilen paketin sayacı (open "ok" döndürünce geçerli)
         self.seen = {}
         self.events = {}
         self.alarms = []
@@ -159,6 +160,7 @@ class Receiver:
                         self._note(pkt.src, "jump")
                         return "jump", None
                 self.last[pkt.src] = c
+                self.accepted = c
                 hist[c] = (pkt.tag, self.clock())
                 self.dirty.add(pkt.src)
                 if len(hist) > HISTORY:
@@ -172,6 +174,7 @@ class Receiver:
                 # Çok sekmeli ağda paketler sıra dışı gelebilir: pencere içindeki görülmemiş sayaç kabul edilir
                 hist[c] = (pkt.tag, self.clock())
                 self.dirty.add(pkt.src)
+                self.accepted = c  # geç gelen paket: kendi sayacı, en yüksek sayaç değil
                 return "ok", data
             self._note(pkt.src, "regression")
             return "regression", None
