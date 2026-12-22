@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS messages (
     received_at REAL NOT NULL,
     kind INTEGER NOT NULL,
     x INTEGER, y INTEGER, battery INTEGER, code INTEGER, text TEXT,
-    rssi REAL, snr REAL, delayed INTEGER, lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER
+    rssi REAL, snr REAL, delayed INTEGER, people INTEGER, node_pos INTEGER, lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_messages_src ON messages(src);
 CREATE TABLE IF NOT EXISTS alarms (
@@ -93,7 +93,7 @@ class Database:
         "nodes": [("last_snr", "REAL"), ("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
                   ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER"), ("fix_at", "REAL")],
         "health_samples": [("wdt_reset", "INTEGER")],
-        "messages": [("delayed", "INTEGER"), ("snr", "REAL"), ("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
+        "messages": [("delayed", "INTEGER"), ("people", "INTEGER"), ("node_pos", "INTEGER"), ("snr", "REAL"), ("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
                      ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER")],
     }
 
@@ -153,10 +153,11 @@ class Database:
         with self.lock:
             cur = self.conn.execute(
                 "INSERT OR IGNORE INTO messages(uid, src, counter, received_at, kind, x, y, battery, code, text, rssi, snr, "
-                "lat, lon, sats, still_s, bus_mv, cur_ma, delayed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "lat, lon, sats, still_s, bus_mv, cur_ma, delayed, people, node_pos) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (uid, src, counter, now, report["kind"], report["x"], report["y"], report["battery"],
                  report["code"], report["text"], rssi, snr, report.get("lat"), report.get("lon"), report.get("sats"),
-                 report.get("still_s"), report.get("bus_mv"), report.get("cur_ma"), report.get("delayed")))
+                 report.get("still_s"), report.get("bus_mv"), report.get("cur_ma"), report.get("delayed"), report.get("people"),
+                 None if report.get("node_pos") is None else int(report["node_pos"])))
             self.conn.commit()
             return cur.lastrowid if cur.rowcount else None
 

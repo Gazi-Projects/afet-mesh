@@ -10,8 +10,16 @@ KIND_SENSOR = 3
 KIND_FIELD = 4  # saha raporu: GPS konumu, hareketsizlik, güç (firmware/core/field_report.h ile aynı düzen)
 KIND_NEIGH = 5  # komşu raporu: duyulan komşuların RSSI/SNR ortalaması (firmware/core/neigh_report.h)
 KIND_HEALTH = 6  # sağlık raporu: sekme gecikmesi (RTT) ve kare sayaçları (firmware/core/health_report.h)
+KIND_HELP = 7  # yardım mesajı: Wi-Fi portalından gelen durum, kişi sayısı, konum ve kısa metin (docs/mesaj-arayuzu.md)
 KIND_NAMES = {KIND_STATUS: "durum", KIND_SOS: "SOS", KIND_SENSOR: "sensör", KIND_FIELD: "saha", KIND_NEIGH: "komşu",
-              KIND_HEALTH: "sağlık"}
+              KIND_HEALTH: "sağlık", KIND_HELP: "yardım"}
+
+# tür, durum kodu, kişi sayısı, bayraklar, enlem (mikroderece), boylam; ardından en çok 24 bayt UTF-8 metin
+HELP_FORMAT = ">BBBBii"
+HELP_BYTES = struct.calcsize(HELP_FORMAT)
+HELP_FLAG_POS = 1  # konum var
+HELP_FLAG_NODE_POS = 2  # konum telefondan değil, portalın bağlı olduğu düğümün GPS'inden (yaklaşık, Wi-Fi menzili kadar)
+HELP_CODES = {1: "güvendeyim", 2: "yardım lazım", 3: "yaralı var", 4: "enkaz altındayım", 5: "su/yiyecek lazım", 6: "diğer"}
 HEALTH_FORMAT = ">BBIHHHHHHHHHHHHB"
 HEALTH_BYTES = struct.calcsize(HEALTH_FORMAT)
 HEALTH_FIELDS = ("uptime_s", "rtt_last_ms", "rtt_avg_ms", "rtt_max_ms", "rtt_samples", "tx", "acked", "retx",
@@ -32,6 +40,31 @@ MAX_TEXT = 24
 def encode_report(kind, x, y, battery, code=0, text=""):
     raw = text.encode("utf-8")[:MAX_TEXT]
     return struct.pack(REPORT_FORMAT, kind, x, y, battery, code) + raw
+
+
+def encode_help_report(code, people=1, lat_udeg=None, lon_udeg=None, node_pos=False, text=""):
+    """Yardım mesajını üretir (testler, sahte radyo ve portal prototipi için; gerçekte düğüm üretir)."""
+    flags = 0
+    if lat_udeg is not None:
+        flags |= HELP_FLAG_POS | (HELP_FLAG_NODE_POS if node_pos else 0)
+    raw = text.encode("utf-8")[:MAX_TEXT]
+    return struct.pack(HELP_FORMAT, KIND_HELP, code, min(people, 255), flags, lat_udeg or 0, lon_udeg or 0) + raw
+
+
+def _decode_help(payload):
+    if len(payload) < HELP_BYTES:
+        raise ValueError("yardım mesajı çok kısa")
+    _, code, people, flags, lat, lon = struct.unpack(HELP_FORMAT, payload[:HELP_BYTES])
+    if code not in HELP_CODES:
+        raise ValueError(f"bilinmeyen yardım kodu {code}")
+    has_pos = bool(flags & HELP_FLAG_POS)
+    if has_pos and not (-90_000_000 <= lat <= 90_000_000 and -180_000_000 <= lon <= 180_000_000):
+        raise ValueError("konum aralık dışı")
+    return {"kind": KIND_HELP, "x": None, "y": None, "battery": None, "code": code, "people": people,
+            "text": payload[HELP_BYTES:].decode("utf-8", errors="replace"),
+            "lat": lat / 1e6 if has_pos else None, "lon": lon / 1e6 if has_pos else None,
+            "node_pos": bool(flags & HELP_FLAG_NODE_POS), "sats": None, "hdop": None, "still_s": None,
+            "bus_mv": None, "cur_ma": None, "flags": flags}
 
 
 def encode_field_report(code, lat_udeg=None, lon_udeg=None, sats=0, hdop_x10=0, still_s=None, bus_mv=None, cur_ma=None):
@@ -113,6 +146,8 @@ def decode_report(payload):
         return _decode_neigh(payload)
     if payload and payload[0] == KIND_HEALTH:
         return _decode_health(payload)
+    if payload and payload[0] == KIND_HELP:
+        return _decode_help(payload)
     if len(payload) < REPORT_BYTES:
         raise ValueError("rapor çok kısa")
     if payload[0] == KIND_FIELD:

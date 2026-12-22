@@ -84,6 +84,7 @@ Amaç: sahte radyoyu gerçek radyoyla değiştirmek, ölçüm yapmak.
 | 30 | [ ] TFT radar ve tuş takımı | Göreli konum ekranı, menü, SOS türleri | 🛒 TFT, tuş takımı |
 | 31 | [ ] PIN, duress PIN, check-in | Tuzlu hash, deneme sınırı, challenge-response, sessiz alarm | 🛒 tuş takımı |
 | 32 | [ ] ESP8266 captive portal | Wi-Fi AP, hazır mesajlar, UART ile STM32'ye iletim | 🛒 ESP8266 |
+| 51 | [~] Yardım mesajı arayüzü | Tür 7 yardım mesajı (durum, kişi sayısı, konum, 24 B not), gateway çözücü ve veritabanı, panel akışı, `/yardim` portal prototipi, PWA kararı; tasarım `docs/mesaj-arayuzu.md`. ESP8266/STM32 tarafı adım 32 | ✅ |
 | 33 | [~] GPS'siz konum (donanım) | MPU-6050 sürücüsü ve I2C yazıldı, test edildi; kartta ve Kalman bağlama bekliyor | ✅ IMU (lehim bekliyor) |
 | 34 | [~] Enerji yönetimi | INA219 sürücüsü yazıldı, test edildi; kartta, uyku modları ve enerji modeli bekliyor | ✅ INA219 (lehim bekliyor) |
 | 33b | [ ] GPS'siz konum doğrulaması | Sahada GPS'li düğümlerle gerçek konum (ground truth) alınır; aynı turda RSSI ve IMU kaydedilir; GPS'siz tahmin (RSSI + IMU + Kalman) çevrimdışı çalıştırılıp GPS'e karşı hata (m) ölçülür. Rapora IMU ham özeti (ivme/yön) eklenir. İyileştirme notları aşağıda | ✅ GPS, IMU |

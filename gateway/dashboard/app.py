@@ -3,11 +3,12 @@ import os
 import threading
 import time
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from pydantic import BaseModel
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from gateway.receiver.report import KIND_NAMES
+from gateway.receiver.report import HELP_CODES, KIND_NAMES, MAX_TEXT, decode_report, encode_help_report
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 ALIVE_S = 60.0
@@ -48,8 +49,54 @@ def events_since(db, last_msg, last_alarm):
     return events, last_msg, last_alarm
 
 
-def create_app(db, clock=time.time, mock=None):
+PORTAL_MIN_GAP_S = 30.0  # aynı istemciden iki yardım mesajı arası (radyo duty cycle'ını korur)
+
+
+class HelpIn(BaseModel):
+    code: int
+    people: int = 1
+    text: str = ""
+    lat: float | None = None
+    lon: float | None = None
+
+
+def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2):
+    """portal=True: telefondan yardım mesajı kabul eden prototip uç noktasını açar.
+    Gerçek sistemde bu mesaj ESP8266 -> STM32 -> LoRa yolundan gelir (docs/mesaj-arayuzu.md);
+    burada aynı biçim (tür 7) üretilip aynı çözücüden geçirilir."""
     app = FastAPI(title="Afet Mesh gateway paneli")
+    last_post = {}
+
+    if portal or mock is not None:
+        @app.post("/api/yardim")
+        def api_yardim(body: HelpIn, request: Request):
+            now = clock()
+            who = request.client.host if request.client else "?"
+            if now - last_post.get(who, -1e9) < PORTAL_MIN_GAP_S:
+                raise HTTPException(429, "Biraz bekleyin, yeni mesaj için süre dolmadı")
+            if body.code not in HELP_CODES:
+                raise HTTPException(422, "bilinmeyen durum kodu")
+            if not 1 <= body.people <= 255:
+                raise HTTPException(422, "kişi sayısı 1-255 olmalı")
+            if len(body.text.encode("utf-8")) > MAX_TEXT:
+                raise HTTPException(422, f"metin en çok {MAX_TEXT} bayt olabilir")
+            pos = body.lat is not None and body.lon is not None
+            raw = encode_help_report(body.code, body.people, round(body.lat * 1e6) if pos else None,
+                                     round(body.lon * 1e6) if pos else None, False, body.text)
+            try:
+                report = decode_report(raw)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+            report.update(x=None, y=None)
+            last_post[who] = now
+            uid = f"portal:{int(now * 1000)}"
+            db.insert_message(uid, portal_node, 0, now, report)
+            db.touch_node(portal_node, now, report=report)
+            return {"ok": True, "durum": "gateway'e iletildi (prototip)"}
+
+        @app.get("/yardim")
+        def yardim_page():
+            return FileResponse(os.path.join(STATIC_DIR, "yardim.html"))
 
     @app.get("/api/nodes")
     def api_nodes():
@@ -142,6 +189,8 @@ def main():
     ap.add_argument("--demo", action="store_true", help="sahte radyo ile canlı demo")
     ap.add_argument("--db", default=":memory:")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--portal", action="store_true", help="telefondan yardım mesajı kabul eden prototip sayfayı aç (/yardim)")
+    ap.add_argument("--host", default="127.0.0.1", help="telefondan denemek için 0.0.0.0")
     ap.add_argument("--speed", type=float, default=5.0, help="demo: simülasyon hızı (gerçek zamanın kaç katı)")
     args = ap.parse_args()
 
@@ -152,7 +201,7 @@ def main():
         mock = MockRadio(db, seed=3)
         clock = mock.clock
         threading.Thread(target=lambda: mock.run(10 ** 9, realtime=True, speed=args.speed), daemon=True).start()
-    uvicorn.run(create_app(db, clock, mock), host="127.0.0.1", port=args.port, log_level="warning")
+    uvicorn.run(create_app(db, clock, mock, portal=args.portal), host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

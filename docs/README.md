@@ -3,6 +3,7 @@
 | Yol | İçerik |
 |---|---|
 | [yol-haritasi.md](yol-haritasi.md) | 38 adımlık plan ve ilerleme durumu |
+| [mesaj-arayuzu.md](mesaj-arayuzu.md) | Wi-Fi portalından yardım mesajı: akış, ağ biçimi (tür 7), ESP8266 sözleşmesi, panel ve PWA kararı |
 | [sonuclar.md](sonuclar.md) | Fazlara göre yapılanlar, çalıştırma komutları ve ölçüm sonuçları |
 | [saha-testi.md](saha-testi.md) | Açık alan test kılavuzu: kontrol listesi, prosedür, ölçüm tablosu |
 | [protokol.md](protokol.md) | Paket biçimi, HELLO, yönlendirme, ACK, kablo biçimi, uygulama yükü |

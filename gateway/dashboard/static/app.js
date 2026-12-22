@@ -103,13 +103,22 @@ function renderNodes() {
 }
 
 // ---------- mesaj ve alarm akışı ----------
-const KIND_CLASS = {"SOS": "sos", "durum": "durum", "sensör": "sensor"};
+const KIND_CLASS = {"SOS": "sos", "durum": "durum", "sensör": "sensor", "yardım": "durum"};
+const HELP_CODES = {1: "güvendeyim", 2: "yardım lazım", 3: "yaralı var", 4: "enkaz altındayım", 5: "su/yiyecek lazım", 6: "diğer"};
+const HELP_URGENT = new Set([2, 3, 4]);
 const feed = document.getElementById("feed");
 function addMessage(m, prepend) {
   const li = document.createElement("li");
+  let body = m.text || "";
+  let label = m.kind_name;
+  if (m.kind_name === "yardım") {
+    label = HELP_CODES[m.code] || "yardım";
+    body = (m.people ? m.people + " kişi. " : "") + body + (m.node_pos ? " (yaklaşık konum)" : "");
+    if (HELP_URGENT.has(m.code)) { li.className = "sos"; sosNodes.add(m.src); }
+  }
   if (m.kind_name === "SOS") { li.className = "sos"; sosNodes.add(m.src); }
-  li.innerHTML = '<span class="badge ' + KIND_CLASS[m.kind_name] + '">' + esc(m.kind_name) + "</span><b>#" + m.src + "</b><span>" +
-    esc(m.text || "") + '</span><span class="t" data-t="' + m.received_at + '">' + ago(m.received_at) + "</span>";
+  li.innerHTML = '<span class="badge ' + (KIND_CLASS[m.kind_name] || "") + '">' + esc(label) + "</span><b>#" + m.src + "</b><span>" +
+    esc(body) + '</span><span class="t" data-t="' + m.received_at + '">' + ago(m.received_at) + "</span>";
   if (prepend) feed.prepend(li); else feed.append(li);
   while (feed.children.length > 60) feed.lastChild.remove();
 }
