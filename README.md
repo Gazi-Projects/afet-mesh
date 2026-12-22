@@ -20,8 +20,8 @@ Baz istasyonu ve elektrik altyapısı çöktüğünde; STM32 saha/röle düğüm
 | 1 | Raspberry Pi gateway, sahte radyo (adım 11-16) | **tamam**; yazılım Raspberry Pi 4 üzerinde de çalışıyor |
 | 2 | STM32 protokol çekirdeği, UART sahte radyo (adım 17-24) | **C çekirdeği tamam ve STM32F407 kartında doğrulandı**; kartlar arası UART denemesi bekliyor |
 | 3 | Gerçek LoRa (adım 25-28) | **büyük ölçüde tamam**: Ra-02 sürücüsü, Pi gateway, 2 sekmeli iletim ve röle iyileşme ölçümü gerçek donanımda; 3 sekme ve alternatif yollu self-healing için üçüncü düğüm bekliyor |
-| 4 | GPS, TFT, ESP8266, IMU, enerji (adım 29-35) | **başladı**: GPS (NMEA), MPU-6050, INA219 sürücüleri ve I2C yazıldı, birim testten geçti; modüller lehim bekliyor, kartta denenmedi. TFT, tuş takımı, ESP8266, PIN bekliyor |
-| 5 | Ölçüm, saha testi, rapor (adım 36-38) | bekliyor (açık alan menzil testi planlandı) |
+| 4 | GPS, TFT, ESP8266, IMU, enerji (adım 29-35) | **yazılım tarafı hazır, donanımda denenmedi**: GPS, MPU-6050, INA219 sürücüleri, I2C, düğümde saha raporu ve gateway tarafı yazıldı, testten geçti; modüller lehim bekliyor. TFT, tuş takımı, ESP8266 (mağdur mesaj arayüzü), PIN bekliyor |
+| 5 | Ölçüm, saha testi, rapor (adım 36-38) | **saha test araçları hazır** (gateway kaydı, analiz betiği); açık alan menzil testi lehim sonrası yapılacak |
 
 ### Tamamlanan fazlar ve test sonuçları
 
@@ -153,7 +153,7 @@ Protokol, STM32'ye taşınacak donanımdan bağımsız C koduna (`firmware/core/
 Çalıştırma (proje kökünden, venv açıkken; derleme için `gcc` aranır, yoksa testler atlanır):
 ```
 python -m pytest firmware/tests -q          # C kodunu derler ve Python ile karşılaştırır (19 test)
-python -m pytest sim/tests gateway/tests firmware/tests -q   # tüm testler (119)
+python -m pytest sim/tests gateway/tests firmware/tests -q   # tüm testler (145)
 ```
 
 **Ana sonuçlar**
@@ -221,10 +221,23 @@ Sürücüler donanımdan bağımsız C olarak yazıldı ve bilgisayarda test edi
 | INA219 (akım/güç) | `firmware/drivers/ina219/` | mV, µA, µW; sahte I2C ile test edildi |
 | I2C1 sürücüsü | `firmware/drivers/f407disc/i2c.c` | yazmaç düzeyinde, hat kurtarma, adres tarama; kartta denenmedi |
 | Deneme uygulamaları | `firmware/apps/gpstest/`, `firmware/apps/sensortest/` | `python scripts/build_firmware.py gpstest --gps` ve `sensortest --mpu --ina`; çıktı `scripts/flash.py ... --log` ile okunur |
+| Saha raporu (tür 4) | `firmware/core/field_report.c`, `firmware/apps/loranode/` | 24 bayt: GPS konumu, uydu, hareketsiz süre (IMU), güç (INA219), sensör bayrakları; sensör yoksa düğüm çalışmaya devam eder |
+| Gateway tarafı | `gateway/receiver/` | Tür 4'ü çözer; enlem/boylamı panel düzlemine (metre) çevirir; 300 sn hareketsiz düğüm için alarm; eski `gateway.db` yeni sütunlarla otomatik güncellenir |
+| Düğüm derleme/yükleme | `scripts/dugum.py` | Her kart için doğru kimlik, komşu süzgeci ve sensör seçeneğiyle derler/yükler; hangi karta ne yüklendi kaydedilir |
+| Saha test araçları | `gateway/radio/run.py --kayit`, `scripts/saha_analiz.py` | Gateway her kareyi (RSSI, SNR) CSV'ye yazar; analiz betiği mesafe kovalarına göre RSSI, teslim oranı ve yol kaybı üssünü çıkarır, grafik üretir |
 
 Donanım uyarısı: tüm modüller 3,3 V mantıkla bağlanır (5 V verilmez), GND ortak olmalı; STM32 kartlarına lehim yapılmaz, yalnızca modül başlıkları lehimlenir.
 
-**Sıradaki:** modülleri lehimleyip `gpstest` ve `sensortest` ile doğrulamak, ESP8266 (NodeMCU) ile mağdur mesaj arayüzü, TFT ve tuş takımı, üçüncü düğümle 3 sekmeli ve alternatif yollu self-healing testi, açık alanda menzil ölçümü.
+Kullanım örnekleri (proje kökünden):
+```
+python scripts/dugum.py kartlar                                   # bağlı kartların ST-LINK seri numaraları
+python scripts/dugum.py yukle 2 --sn <SN> --sensor --periyot 15   # düğüm 2: sensörlü, rapor 15 sn'de bir
+python -u -m gateway.radio.run --origin <enlem>,<boylam> --kayit saha1.csv   # Pi'de gateway
+python scripts/saha_analiz.py gateway.db --kaydet saha1           # menzil, RSSI ve teslim oranı analizi
+```
+Saha testinde düğümler 24 baytlık raporu GPS konumuyla yollar; analiz betiği her raporun konumundan gateway'e uzaklığı hesaplar, düğümün rapor sayacındaki atlamalardan teslim oranını çıkarır ve RSSI-mesafe noktalarına log-mesafe modelini uydurur (simülasyondaki n = 3,5 ile karşılaştırılır). Böylece menzil ve model kalibrasyonu (adım 26) tek komutla çıkar.
+
+**Sıradaki:** modülleri lehimleyip `gpstest` ve `sensortest` ile doğrulamak, sensörlü `loranode` ile saha testi, ESP8266 (NodeMCU) ile mağdur mesaj arayüzü, TFT ve tuş takımı, üçüncü düğümle 3 sekmeli ve alternatif yollu self-healing testi.
 
 ## Klasörler
 | Klasör | İçerik |

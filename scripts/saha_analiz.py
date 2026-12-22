@@ -1,0 +1,181 @@
+"""Saha testi analizi: gateway.db'deki saha raporlarından mesafe, RSSI ve teslim oranı çıkarır.
+
+Kullanım (proje kökünden):
+  python scripts/saha_analiz.py gateway.db                       # özet yazdırır
+  python scripts/saha_analiz.py gateway.db --kaydet saha1        # + docs/olcumler/veri/saha1.csv ve grafikler/sekil-saha1.png
+  --aralik 100   mesafe kovası genişliği (metre, varsayılan 100)
+  --dugum 2      yalnız bu düğümü al
+  --bas "2026-12-19 10:00" --son "2026-12-19 12:30"   yalnız bu saat aralığı (gateway saati)
+
+Mesafe: raporun GPS konumu ile gateway konumu (veritabanındaki origin; gateway --origin ile başlatılmışsa
+o, yoksa ilk alınan konum) arasındaki büyük daire uzaklığı. Teslim oranı: düğümün rapor sayacındaki (kod, 0-255
+döner) atlamalardan hesaplanır; atlanan raporlar, kendinden sonra alınan raporun mesafe kovasına yazılır.
+Gateway açıldıktan sonra yeniden başlayan düğümün sayacı sıfırlanır: 40'tan büyük atlamalar "yeniden başlama"
+sayılır ve kayıp hesabına katılmaz."""
+import csv
+import math
+import os
+import sqlite3
+import sys
+import time
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+RESTART_GAP = 40
+# Simülasyon modeli (sim/): 10 dBm, 1 m'de 25,2 dB yol kaybı, üs 3,5
+SIM_TX_DBM, SIM_PL0_DB, SIM_N = 10.0, 25.2, 3.5
+
+
+def haversine_m(lat1, lon1, lat2, lon2):
+    r = 6_371_000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def load_samples(db_path, node=None, start=None, end=None):
+    """Saha raporlarını okur. Dönüş: (örnekler, origin). Örnek: kaynak, zaman, mesafe (m), RSSI, kayıp (önceki atlanan rapor)."""
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    kv = {r["key"]: r["value"] for r in conn.execute("SELECT * FROM kv WHERE key IN ('origin_lat','origin_lon')")}
+    if "origin_lat" not in kv:
+        raise SystemExit("veritabanında gateway konumu yok (hiç GPS'li rapor alınmamış)")
+    origin = (float(kv["origin_lat"]), float(kv["origin_lon"]))
+    sql = "SELECT src, received_at, rssi, code, lat, lon FROM messages WHERE kind=4 AND lat IS NOT NULL"
+    args = []
+    if node is not None:
+        sql += " AND src=?"
+        args.append(node)
+    if start is not None:
+        sql += " AND received_at>=?"
+        args.append(start)
+    if end is not None:
+        sql += " AND received_at<=?"
+        args.append(end)
+    rows = conn.execute(sql + " ORDER BY src, received_at", args).fetchall()
+    conn.close()
+    samples, prev = [], {}
+    for r in rows:
+        lost = 0
+        if r["src"] in prev:
+            gap = (r["code"] - prev[r["src"]]) % 256
+            if 0 < gap <= RESTART_GAP:
+                lost = gap - 1
+        prev[r["src"]] = r["code"]
+        samples.append({"src": r["src"], "t": r["received_at"], "dist": haversine_m(*origin, r["lat"], r["lon"]),
+                        "rssi": r["rssi"], "lost": lost})
+    return samples, origin
+
+
+def buckets(samples, width=100):
+    out = {}
+    for s in samples:
+        b = int(s["dist"] // width)
+        row = out.setdefault(b, {"alt": b * width, "ust": (b + 1) * width, "alinan": 0, "kayip": 0, "rssi": []})
+        row["alinan"] += 1
+        row["kayip"] += s["lost"]
+        if s["rssi"] is not None:
+            row["rssi"].append(s["rssi"])
+    res = []
+    for b in sorted(out):
+        r = out[b]
+        n = r["alinan"] + r["kayip"]
+        rs = r["rssi"]
+        res.append({"alt_m": r["alt"], "ust_m": r["ust"], "alinan": r["alinan"], "kayip": r["kayip"],
+                    "pdr": round(r["alinan"] / n, 3) if n else None,
+                    "rssi_ort": round(sum(rs) / len(rs), 1) if rs else None,
+                    "rssi_min": min(rs) if rs else None, "rssi_max": max(rs) if rs else None})
+    return res
+
+
+def fit_path_loss(samples):
+    """RSSI = a - 10 n log10(d) doğrusunu en küçük kareler ile uydurur. Dönüş: (n, pl0_db) veya None.
+    pl0, TX gücü 10 dBm kabul edilerek 1 m'deki yol kaybıdır (anten kazançları dahil)."""
+    pts = [(math.log10(max(s["dist"], 1.0)), s["rssi"]) for s in samples if s["rssi"] is not None]
+    if len(pts) < 5:
+        return None
+    xs = [p[0] for p in pts]
+    if max(xs) - min(xs) < 0.3:  # mesafe çeşitliliği yok (hepsi aynı yerde)
+        return None
+    mx, my = sum(xs) / len(xs), sum(p[1] for p in pts) / len(pts)
+    sxx = sum((x - mx) ** 2 for x in xs)
+    slope = sum((x - mx) * (p[1] - my) for x, p in zip(xs, pts)) / sxx
+    a = my - slope * mx
+    return -slope / 10.0, SIM_TX_DBM - a
+
+
+def summary(samples, origin, width):
+    lines = [f"gateway konumu: {origin[0]:.6f}, {origin[1]:.6f}", f"örnek: {len(samples)}"]
+    if not samples:
+        return "\n".join(lines)
+    lines.append(f"en uzak alınan rapor: {max(s['dist'] for s in samples):.0f} m")
+    lines.append("kova (m)      alınan kayıp   PDR   RSSI ort (min..maks)")
+    for b in buckets(samples, width):
+        lines.append(f"{b['alt_m']:>4}-{b['ust_m']:<4}   {b['alinan']:>5} {b['kayip']:>5}  "
+                     f"{'-' if b['pdr'] is None else format(b['pdr'], '.2f'):>5}   {b['rssi_ort']} ({b['rssi_min']}..{b['rssi_max']})")
+    fit = fit_path_loss(samples)
+    if fit:
+        lines.append(f"uydurulan yol kaybı üssü n = {fit[0]:.2f} (simülasyon {SIM_N}), 1 m kaybı = {fit[1]:.1f} dB (simülasyon {SIM_PL0_DB})")
+    else:
+        lines.append("yol kaybı uydurması için yeterli örnek veya mesafe çeşitliliği yok")
+    return "\n".join(lines)
+
+
+def save(name, samples, width):
+    veri = os.path.join(ROOT, "docs", "olcumler", "veri", name + ".csv")
+    grafik = os.path.join(ROOT, "docs", "olcumler", "grafikler", f"sekil-{name}.png")
+    rows = buckets(samples, width)
+    with open(veri, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4))
+    pts = [s for s in samples if s["rssi"] is not None]
+    a1.scatter([s["dist"] for s in pts], [s["rssi"] for s in pts], s=14, label="ölçüm")
+    ds = [max(1.0, i) for i in range(1, int(max(s["dist"] for s in pts)) + 50, 5)]
+    a1.plot(ds, [SIM_TX_DBM - SIM_PL0_DB - 10 * SIM_N * math.log10(d) for d in ds], "--", label="simülasyon modeli")
+    fit = fit_path_loss(samples)
+    if fit:
+        a1.plot(ds, [SIM_TX_DBM - fit[1] - 10 * fit[0] * math.log10(d) for d in ds], label=f"uydurma (n={fit[0]:.2f})")
+    a1.set_xlabel("gateway'e uzaklık (m)")
+    a1.set_ylabel("RSSI (dBm)")
+    a1.legend()
+    a1.grid(alpha=0.3)
+    a2.bar([(r["alt_m"] + r["ust_m"]) / 2 for r in rows], [r["pdr"] or 0 for r in rows], width=width * 0.8)
+    a2.set_ylim(0, 1.05)
+    a2.set_xlabel("gateway'e uzaklık (m)")
+    a2.set_ylabel("rapor teslim oranı")
+    a2.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(grafik, dpi=150)
+    plt.close(fig)
+    return veri, grafik
+
+
+def parse_time(text):
+    return time.mktime(time.strptime(text, "%Y-%m-%d %H:%M"))
+
+
+def main():
+    argv = sys.argv[1:]
+    if not argv:
+        sys.exit(__doc__)
+
+    def opt(name, conv=str, default=None):
+        return conv(argv[argv.index(name) + 1]) if name in argv else default
+
+    width = opt("--aralik", int, 100)
+    samples, origin = load_samples(argv[0], opt("--dugum", int), opt("--bas", parse_time), opt("--son", parse_time))
+    print(summary(samples, origin, width))
+    name = opt("--kaydet")
+    if name and samples:
+        veri, grafik = save(name, samples, width)
+        print("yazıldı:", veri, "ve", grafik)
+
+
+if __name__ == "__main__":
+    main()

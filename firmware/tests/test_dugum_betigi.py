@@ -39,7 +39,14 @@ def test_rejects_bad_ids():
 
 
 def test_options():
-    sensor, hear, sn, log, chain = dugum.parse_options(["--sensor", "--sn", "ABC", "--zincir", "1,3,2", "--log"])
-    assert (sensor, hear, sn, log, chain) == (True, None, "ABC", True, [1, 3, 2])
+    sensor, hear, sn, log, chain, period = dugum.parse_options(["--sensor", "--sn", "ABC", "--zincir", "1,3,2", "--log"])
+    assert (sensor, hear, sn, log, chain, period) == (True, None, "ABC", True, [1, 3, 2], None)
     with pytest.raises(ValueError):
         dugum.parse_options(["--duyar", "1", "--zincir", "1,2"])
+
+
+def test_period():
+    assert "-DDATA_PERIOD_MS=15000u" in dugum.build_args(2, period_s=15)
+    with pytest.raises(ValueError):
+        dugum.build_args(2, period_s=10)
+    assert dugum.parse_options(["--periyot", "20"])[5] == 20

@@ -37,8 +37,14 @@
 #endif
 #define AFET_OFF_LAST_HOP 7
 
+#ifndef HELLO_PERIOD_MS
 #define HELLO_PERIOD_MS 30000u
+#endif
+/* Rapor periyodu. Menzil testinde sıklaştırmak için -DDATA_PERIOD_MS=15000u (görev çevrimi: 24 baytlık rapor
+ * yaklaşık 82 ms yayın; 15 sn'de %0,55, HELLO ve ACK ile birlikte %1 sınırının altında kalır). */
+#ifndef DATA_PERIOD_MS
 #define DATA_PERIOD_MS 30000u
+#endif
 #define SUMMARY_AT_MS 80000u
 #define HEALTH_PERIOD_MS 1000u
 #define TXQ_SLOTS 4

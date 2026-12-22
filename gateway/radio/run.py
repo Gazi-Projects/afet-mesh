@@ -97,6 +97,7 @@ def main():
     parser = argparse.ArgumentParser(description="Afet mesh gateway (LoRa)")
     parser.add_argument("--db", default="gateway.db")
     parser.add_argument("--hear", help="yalnızca bu düğüm numaralarını duy (virgülle, örn. 3); çok sekmeli deney için")
+    parser.add_argument("--kayit", help="alınan her kareyi CSV'ye yaz (saat, kaynak, tür, sıra, son sekme, RSSI, SNR, bayt); saha testi için")
     parser.add_argument("--origin", help="gateway'in konumu: enlem,boylam (derece); panelde (0,0) noktası olur. Verilmezse ilk alınan GPS konumu")
     args = parser.parse_args()
     if not os.environ.get("MESH_AES_KEY"):
@@ -111,6 +112,12 @@ def main():
         lat, lon = (float(v) for v in args.origin.split(","))
         gateway.set_origin(lat, lon)
     link = Link(radio, gateway, hear=[int(x) for x in args.hear.split(",")] if args.hear else None)
+    kayit = None
+    if args.kayit:
+        yeni = not os.path.exists(args.kayit) or os.path.getsize(args.kayit) == 0
+        kayit = open(args.kayit, "a", encoding="utf-8", buffering=1)
+        if yeni:
+            kayit.write("saat,kaynak,tur,sira,son_sekme,rssi_dbm,snr_db,bayt\n")
     print("Gateway dinliyor (Ctrl+C ile çıkış)")
     try:
         while True:
@@ -119,14 +126,20 @@ def main():
                 try:
                     pkt = decode(event[1])
                     what = f"{pkt.ptype.name} kaynak {pkt.src} sıra {pkt.seq} son sekme {pkt.last_hop}"
+                    row = f"{pkt.src},{pkt.ptype.name},{pkt.seq},{pkt.last_hop}"
                 except ValueError:
                     what = "çözülemedi"
+                    row = ",,,"
+                if kayit:
+                    kayit.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{row},{event[2]:.0f},{event[3]:.1f},{len(event[1])}\n")
                 print(f"{time.strftime('%H:%M:%S')} alındı: {len(event[1])} bayt ({what}), RSSI {event[2]:.0f} dBm, SNR {event[3]:.1f} dB")
             time.sleep(0.005)
     except KeyboardInterrupt:
         print(link.stats)
     finally:
         gateway.close()
+        if kayit:
+            kayit.close()
         spi.close()
 
 

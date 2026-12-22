@@ -6,6 +6,7 @@ Kullanım (proje kökünden):
   python scripts/dugum.py yap 2 --zincir 1,3,2        # masa üstü zincir: her düğüm yalnız komşularını duyar
   python scripts/dugum.py yap 3 --duyar 1,2           # süzgeci elle ver
   python scripts/dugum.py yukle 2 --sn <seri no> --sensor     # derle + yükle (+ --log: 90 sn sonra çıktıyı oku)
+  python scripts/dugum.py yap 2 --sensor --periyot 15  # menzil testi: rapor 15 sn'de bir (en az 15, görev çevrimi)
   python scripts/dugum.py liste                       # bu bilgisayardan hangi karta ne yüklendi
   python scripts/dugum.py kartlar                     # bağlı ST-LINK seri numaraları
 
@@ -56,7 +57,10 @@ def check_node_id(node):
         raise ValueError(f"düğüm kimliği 2-{MAX_ID} olmalı (1 = gateway): {node}")
 
 
-def build_args(node, sensor=False, hear=None):
+MIN_PERIOD_S = 15
+
+
+def build_args(node, sensor=False, hear=None, period_s=None):
     """build_firmware.py'ye verilecek argümanlar. hear: duyulacak kimlikler listesi veya None (süzgeç yok)."""
     check_node_id(node)
     args = ["loranode", "--lora", f"-DNODE_ID={node}"]
@@ -64,11 +68,15 @@ def build_args(node, sensor=False, hear=None):
         args += ["--gps", "--mpu", "--ina", "-DUSE_SENSORS"]
     if hear is not None:
         args.append(f"-DHEAR_MASK={mask_of(hear)}u")
+    if period_s is not None:
+        if period_s < MIN_PERIOD_S:
+            raise ValueError(f"rapor periyodu en az {MIN_PERIOD_S} sn olmalı (%1 görev çevrimi sınırı)")
+        args.append(f"-DDATA_PERIOD_MS={int(period_s * 1000)}u")
     return args
 
 
 def parse_options(argv):
-    """argv: node numarasından sonraki seçenekler. Dönüş: (sensor, hear, sn, log, chain)"""
+    """argv: node numarasından sonraki seçenekler. Dönüş: (sensor, hear, sn, log, chain, period_s)"""
     sensor = "--sensor" in argv
     log = "--log" in argv
     sn = hear = chain = None
@@ -78,9 +86,10 @@ def parse_options(argv):
         hear = parse_ids(argv[argv.index("--duyar") + 1])
     if "--zincir" in argv:
         chain = parse_ids(argv[argv.index("--zincir") + 1])
+    period = float(argv[argv.index("--periyot") + 1]) if "--periyot" in argv else None
     if hear is not None and chain is not None:
         raise ValueError("--duyar ve --zincir birlikte verilmez")
-    return sensor, hear, sn, log, chain
+    return sensor, hear, sn, log, chain, period
 
 
 def run(cmd):
@@ -90,8 +99,8 @@ def run(cmd):
     return r.stdout
 
 
-def build(node, sensor, hear):
-    run([os.path.join("scripts", "build_firmware.py"), *build_args(node, sensor, hear)])
+def build(node, sensor, hear, period=None):
+    run([os.path.join("scripts", "build_firmware.py"), *build_args(node, sensor, hear, period)])
     for ext in ("bin", "elf"):
         shutil.copyfile(os.path.join(BUILD, f"loranode.{ext}"), os.path.join(BUILD, f"dugum-{node}.{ext}"))
     mask = "yok" if hear is None else ",".join(map(str, hear))
@@ -125,11 +134,11 @@ def main():
         return
     node = int(argv[1])
     try:
-        sensor, hear, sn, log, chain = parse_options(argv[2:])
+        sensor, hear, sn, log, chain, period = parse_options(argv[2:])
         if chain is not None:
             hear = chain_hears(chain, node)
             print(f"zincir {chain}: gateway'i şu seçenekle başlatın: --hear {','.join(map(str, chain_hears(chain, GATEWAY_ID)))}")
-        build(node, sensor, hear)
+        build(node, sensor, hear, period)
     except ValueError as e:
         sys.exit("HATA: " + str(e))
     if cmd == "yukle":

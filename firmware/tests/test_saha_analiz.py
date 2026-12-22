@@ -1,0 +1,78 @@
+"""scripts/saha_analiz.py: mesafe, kayıp ve yol kaybı uydurması."""
+import math
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "gateway", "tests"))
+import saha_analiz as sa  # noqa: E402
+
+from gateway.receiver.db import Database  # noqa: E402
+
+LAT0, LON0 = 40.0, 32.0
+
+
+def north_lat(m):
+    return LAT0 + m / 110_574.0
+
+
+def make_db(tmp_path, rows):
+    """rows: (düğüm, kod, mesafe_m, rssi)"""
+    path = str(tmp_path / "t.db")
+    db = Database(path)
+    db.kv_set("origin_lat", repr(LAT0))
+    db.kv_set("origin_lon", repr(LON0))
+    for i, (src, code, dist, rssi) in enumerate(rows):
+        db.insert_message(f"{src}:{i}", src, i, 1000.0 + i, {"kind": 4, "x": None, "y": None, "battery": None, "code": code,
+                          "text": "", "lat": north_lat(dist), "lon": LON0, "sats": 7, "still_s": 0, "bus_mv": 5000, "cur_ma": 0},
+                          rssi)
+    db.conn.close()
+    return path
+
+
+def test_haversine():
+    assert sa.haversine_m(40.0, 32.0, 40.0 + 1 / 110_574.0 * 500, 32.0) == pytest.approx(500, rel=0.01)
+
+
+def test_loss_from_code_gaps_and_wraparound(tmp_path):
+    rows = [(2, 254, 50, -60), (2, 255, 60, -61), (2, 2, 150, -80), (2, 3, 160, -81)]  # 0 ve 1 kayıp (sarma)
+    samples, _ = sa.load_samples(make_db(tmp_path, rows))
+    assert [s["lost"] for s in samples] == [0, 0, 2, 0]
+    b = {r["alt_m"]: r for r in sa.buckets(samples, 100)}
+    assert (b[0]["alinan"], b[0]["kayip"]) == (2, 0) and b[0]["pdr"] == 1.0
+    assert (b[100]["alinan"], b[100]["kayip"]) == (2, 2) and b[100]["pdr"] == 0.5
+
+
+def test_restart_not_counted_as_loss(tmp_path):
+    rows = [(2, 200, 50, -60), (2, 3, 60, -61)]  # fark 59 > 40: yeniden başlama
+    samples, _ = sa.load_samples(make_db(tmp_path, rows))
+    assert [s["lost"] for s in samples] == [0, 0]
+
+
+def test_fit_recovers_exponent(tmp_path):
+    rows = []
+    for i, d in enumerate([20, 40, 80, 160, 320, 640, 40, 160]):
+        rssi = 10 - 30.0 - 10 * 3.0 * math.log10(d)  # n = 3, 1 m kaybı 30 dB
+        rows.append((2, i, d, round(rssi, 1)))
+    samples, _ = sa.load_samples(make_db(tmp_path, rows))
+    n, pl0 = sa.fit_path_loss(samples)
+    assert n == pytest.approx(3.0, abs=0.05) and pl0 == pytest.approx(30.0, abs=1.0)
+
+
+def test_fit_needs_distance_spread(tmp_path):
+    rows = [(2, i, 100, -70) for i in range(8)]
+    samples, _ = sa.load_samples(make_db(tmp_path, rows))
+    assert sa.fit_path_loss(samples) is None
+
+
+def test_save_writes_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(sa, "ROOT", str(tmp_path))
+    os.makedirs(tmp_path / "docs" / "olcumler" / "veri")
+    os.makedirs(tmp_path / "docs" / "olcumler" / "grafikler")
+    rows = [(2, i, d, -50 - i * 3) for i, d in enumerate([20, 80, 150, 300, 500, 700])]
+    samples, origin = sa.load_samples(make_db(tmp_path, rows))
+    veri, grafik = sa.save("deneme", samples, 100)
+    assert os.path.getsize(veri) > 0 and os.path.getsize(grafik) > 0
+    assert "en uzak" in sa.summary(samples, origin, 100)
