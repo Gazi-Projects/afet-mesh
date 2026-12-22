@@ -15,6 +15,12 @@ ALARM_COUNT = 3
 ALARM_WINDOW = 60.0
 DUP_WINDOW = 30.0
 LATE_WINDOW = 32
+# Kendiliğinden yeniden eşitleme (yalnızca resync=True ile, gateway kullanır): gateway uzun süre kapalı kalınca
+# düğüm sayacı 1024'ten fazla ilerler ve "jump" yüzünden sonsuza dek reddedilirdi. Etiketi geçerli, kaynağı uzun süredir
+# sessiz ve art arda tutarlı artan kareler gelirse sayaç yeni değere çekilir.
+RESYNC_QUIET = 120.0  # bu kadar saniyedir bu kaynaktan geçerli kare kabul edilmediyse yeniden eşitleme düşünülür
+RESYNC_FRAMES = 3     # art arda bu kadar farklı, artan sayaçlı geçerli kare gerekir
+RESYNC_MAX_WRAPS = 9  # 16 bit sıra numarasının en çok bu kadar tur ileri sayaç denenir (bellek yok, sayaç 32 bit)
 
 
 def load_key():
@@ -70,9 +76,12 @@ class Sender:
 
 
 class Receiver:
-    def __init__(self, key, clock=None):
+    def __init__(self, key, clock=None, resync=False):
         self.aead = AESCCM(key, tag_length=TAG_BYTES)
         self.clock = clock or time.monotonic
+        self.resync = resync
+        self.pending = {}  # kaynak -> (art arda tutarlı kare sayısı, son sayaç)
+        self.resyncs = []  # (kaynak, eski sayaç, yeni sayaç)
         self.last = {}
         self.seen = {}
         self.events = {}
@@ -96,6 +105,25 @@ class Receiver:
         if bad >= ALARM_COUNT and not any(a[0] == src and now - a[1] < ALARM_WINDOW for a in self.alarms):
             self.alarms.append((src, now))
 
+    def _quiet(self, src):
+        """Kaynaktan son geçerli kare ne kadar önce kabul edildi? Hiç kayıt yoksa sessiz sayılır."""
+        hist = self.seen.get(src)
+        if not hist:
+            return True
+        return self.clock() - max(t for _, t in hist.values()) >= RESYNC_QUIET
+
+    def _resync_step(self, src, c):
+        """Büyük ileri sıçrama gelen karede çağrılır. True = bu kare yeni sayaç olarak kabul edilsin."""
+        count, prev = self.pending.get(src, (0, None))
+        if prev is not None and c == prev:
+            return False  # aynı kare yeniden gönderildi, sayılmaz
+        count = count + 1 if prev is not None and 0 < c - prev <= MAX_JUMP else 1
+        self.pending[src] = (count, c)
+        if count >= RESYNC_FRAMES:
+            self.pending.pop(src, None)
+            return True
+        return False
+
     def export_peer(self, src):
         """Kalıcı saklama için bir kaynağın durumu: (son sayaç, [(sayaç, etiket, zaman), ...])"""
         hist = [(c, tag, t) for c, (tag, t) in sorted(self.seen.get(src, {}).items())]
@@ -112,6 +140,8 @@ class Receiver:
         cands = [base | pkt.seq, (base | pkt.seq) + 0x10000]
         if base:
             cands.append((base | pkt.seq) - 0x10000)
+        if self.resync and last is not None:
+            cands += [(base | pkt.seq) + k * 0x10000 for k in range(2, RESYNC_MAX_WRAPS + 1)]
         for c in cands:
             data = self._try(pkt, c)
             if data is None:
@@ -119,8 +149,15 @@ class Receiver:
             hist = self.seen.setdefault(pkt.src, {})
             if last is None or c > last:
                 if last is not None and c - last > MAX_JUMP:
-                    self._note(pkt.src, "jump")
-                    return "jump", None
+                    if self.resync and self._quiet(pkt.src):
+                        if not self._resync_step(pkt.src, c):
+                            return "jump", None  # eşitleme sürüyor: klon alarmı sayılmaz
+                        self.resyncs.append((pkt.src, last, c))
+                        hist.clear()
+                    else:
+                        self.pending.pop(pkt.src, None)
+                        self._note(pkt.src, "jump")
+                        return "jump", None
                 self.last[pkt.src] = c
                 hist[c] = (pkt.tag, self.clock())
                 self.dirty.add(pkt.src)

@@ -38,7 +38,7 @@ class Gateway:
         self.persist = persist
         self.flush_s = flush_s
         self._last_flush = clock()
-        self.rx = Receiver(key, clock=clock)
+        self.rx = Receiver(key, clock=clock, resync=True)
         if persist:
             # Yeniden başlatmada her düğümün son sayacı ve son kareleri yüklenir: tekrar oynatma penceresi açılmaz.
             for src, last, hist in db.load_peer_states():
@@ -48,6 +48,7 @@ class Gateway:
         else:
             self.tx = Sender(gw_id, key)
         self._alarm_seen = 0
+        self._resync_seen = 0
         self._still_alarmed = set()
 
     def set_origin(self, lat, lon):
@@ -158,6 +159,11 @@ class Gateway:
     def _security_log(self, pkt, status, now):
         if status not in ("ok", "dup"):
             self.db.add_alarm(now, pkt.src, status, f"tür={pkt.ptype.name} seq={pkt.seq}")
+        while self._resync_seen < len(self.rx.resyncs):
+            src, old, new = self.rx.resyncs[self._resync_seen]
+            self.db.add_alarm(now, src, "sayac_esitlendi",
+                              f"sayaç {old} -> {new}: düğüm uzun süre sessiz kaldı, sayacı kendiliğinden yeniden eşitlendi")
+            self._resync_seen += 1
         while self._alarm_seen < len(self.rx.alarms):
             src, _ = self.rx.alarms[self._alarm_seen]
             self.db.add_alarm(now, src, "klon_alarmi", "kısa sürede çok sayıda sayaç anomalisi")

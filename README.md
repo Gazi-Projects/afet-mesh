@@ -153,7 +153,7 @@ Protokol, STM32'ye taşınacak donanımdan bağımsız C koduna (`firmware/core/
 Çalıştırma (proje kökünden, venv açıkken; derleme için `gcc` aranır, yoksa testler atlanır):
 ```
 python -m pytest firmware/tests -q          # C kodunu derler ve Python ile karşılaştırır (19 test)
-python -m pytest sim/tests gateway/tests firmware/tests -q   # tüm testler (145)
+python -m pytest sim/tests gateway/tests firmware/tests -q   # tüm testler (150)
 ```
 
 **Ana sonuçlar**
@@ -224,6 +224,7 @@ Sürücüler donanımdan bağımsız C olarak yazıldı ve bilgisayarda test edi
 | Saha raporu (tür 4) | `firmware/core/field_report.c`, `firmware/apps/loranode/` | 24 bayt: GPS konumu, uydu, hareketsiz süre (IMU), güç (INA219), sensör bayrakları; sensör yoksa düğüm çalışmaya devam eder |
 | Gateway tarafı | `gateway/receiver/` | Tür 4'ü çözer; enlem/boylamı panel düzlemine (metre) çevirir; 300 sn hareketsiz düğüm için alarm; eski `gateway.db` yeni sütunlarla otomatik güncellenir |
 | Düğüm derleme/yükleme | `scripts/dugum.py` | Her kart için doğru kimlik, komşu süzgeci ve sensör seçeneğiyle derler/yükler; hangi karta ne yüklendi kaydedilir |
+| Sayaç eşitleme | `sim/security.py`, `gateway/receiver/service.py` | Gateway saatlerce kapalı kalınca düğüm sayacı 1024'ü aşıp reddedilirdi; artık sessiz düğümün art arda 3 geçerli karesinden sonra sayaç kendiliğinden eşitlenir (`sayac_esitlendi` olayı), elle veritabanı müdahalesi gerekmez ([docs/guvenlik.md](docs/guvenlik.md)) |
 | Saha test araçları | `gateway/radio/run.py --kayit`, `scripts/saha_analiz.py` | Gateway her kareyi (RSSI, SNR) CSV'ye yazar; analiz betiği mesafe kovalarına göre RSSI, teslim oranı ve yol kaybı üssünü çıkarır, grafik üretir |
 
 Donanım uyarısı: tüm modüller 3,3 V mantıkla bağlanır (5 V verilmez), GND ortak olmalı; STM32 kartlarına lehim yapılmaz, yalnızca modül başlıkları lehimlenir.

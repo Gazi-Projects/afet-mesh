@@ -86,6 +86,7 @@ Amaç: sahte radyoyu gerçek radyoyla değiştirmek, ölçüm yapmak.
 | 32 | [ ] ESP8266 captive portal | Wi-Fi AP, hazır mesajlar, UART ile STM32'ye iletim | 🛒 ESP8266 |
 | 33 | [~] GPS'siz konum (donanım) | MPU-6050 sürücüsü ve I2C yazıldı, test edildi; kartta ve Kalman bağlama bekliyor | ✅ IMU (lehim bekliyor) |
 | 34 | [~] Enerji yönetimi | INA219 sürücüsü yazıldı, test edildi; kartta, uyku modları ve enerji modeli bekliyor | ✅ INA219 (lehim bekliyor) |
+| 33b | [ ] GPS'siz konum doğrulaması | Sahada GPS'li düğümlerle gerçek konum (ground truth) alınır; aynı turda RSSI ve IMU kaydedilir; GPS'siz tahmin (RSSI + IMU + Kalman) çevrimdışı çalıştırılıp GPS'e karşı hata (m) ölçülür. Rapora IMU ham özeti (ivme/yön) eklenir. İyileştirme notları aşağıda | ✅ GPS, IMU |
 | 35 | [ ] Opsiyoneller | Tamper anahtarı, 3D baskı kasa, Android uygulaması (zaman kalırsa) | 🛒 |
 
 ---
@@ -109,3 +110,16 @@ Amaç: sahte radyoyu gerçek radyoyla değiştirmek, ölçüm yapmak.
 
 ## Öncelik ve kesinti kuralı
 Çekirdek: Faz 0 + Faz 2 + Faz 3 (mesh ve self-healing). Zaman daralırsa ilk çıkarılacaklar: adım 35 (Android, güneş paneli, kasa), sonra 34 ve 32.
+
+## GPS'siz konum için iyileştirme notları (savunmaya hazırlık)
+Simülasyonda yalnız RSSI ile hata 88-266 m, Kalman ile 50-150 m çıktı. Gerçek ölçümde hatayı düşürmek için denenecekler (her biri ölçümle doğrulanacak, doğrulanmadan başarı iddia edilmeyecek):
+1. **Gerçek ortama kalibrasyon:** yol kaybı üssü n ve 1 m kaybı sahada uydurulur (`scripts/saha_analiz.py`); simülasyondaki n = 3,5 yerine ölçülen değer kullanılır. Gölgeleme hatasının büyük kısmı yanlış model parametresinden gelir.
+2. **RSSI süzme:** her bağlantı için birden çok rapor üzerinde ortalama/medyan (kısa kayan pencere); tek örnekteki 6-8 dB sapmayı bastırır.
+3. **SNR ve RSSI birlikte:** gürültü tabanına yakın zayıf bağlantılarda RSSI yanıltıcıdır; SNR düşükse ağırlık azaltılır.
+4. **Ağırlıklı en küçük kareler:** yakın çapa daha güvenilir (log-mesafe hatası mesafeyle büyür); ağırlık 1/mesafe² gibi seçilir.
+5. **Çapa sayısı ve dağılımı:** gateway + 2 GPS'li düğüm = 3 çapa; çapalar tek doğru üzerinde değil üçgen oluşturmalı (geometrik hassasiyet, GDOP).
+6. **IMU ile Kalman düzeltmesi:** yürüyüş adımı sayımı ve yön ile ölü hesap; Kalman'da süreç gürültüsü q ölçülen IMU gürültüsüne göre ayarlanır; hareketsizken (hareketsizlik bilgisi zaten raporda) konum donurulur, RSSI gürültüsü biriktirilmez.
+7. **Hareket kısıtı:** aşırı hızlı sıçrayan tahminler (insan hızı sınırı) elenir.
+8. **Çok sekmeli bağlantılar:** yalnız gateway'e doğrudan RSSI'ı olan düğümler konumlanır; çok sekmelide sekme sayısı kaba mesafe sınırı olarak kullanılır.
+9. **Raporlama:** tek nokta yerine belirsizlik yarıçapı (örn. %68 hata dairesi) gösterilir; savunmada "kaba bölge" iddiası bununla ölçülür.
+Savunmada gösterilecek: GPS'e karşı hata dağılımı (medyan, %90), iyileştirme adımlarının tek tek etkisi (kalibrasyon yok/var, süzme yok/var, Kalman yok/var).

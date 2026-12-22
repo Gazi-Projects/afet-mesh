@@ -32,6 +32,16 @@ Simülasyondaki prototip: `sim/security.py`. STM32 uygulaması Adım 23'te aynı
 ## Kalıcı sayaç
 Düğüm yeniden başlayınca sayaç geri dönerse meşru düğüm de `regression` verir (klon gibi görünür). Çözüm: flash'a her 64 karede bir "rezerv sınır" yazılır, açılışta sayaç bu sınırdan başlar (en çok 64 numara atlanır, flash aşınması düşük kalır).
 
+## Gateway uzun süre kapalı kalırsa: sayaç eşitleme
+Düğüm gateway'e ulaşamasa da sayacını ilerletir (HELLO ve rapor başına 1; yaklaşık saatte 240). Gateway birkaç saat kapalı kalırsa sayaç 1024'ten fazla ilerler ve `jump` kuralı yüzünden düğüm sonsuza dek reddedilirdi (elle `security_state` satırı silmek gerekirdi). Gateway artık şu koşulda kendiliğinden yeniden eşitler:
+- etiketi geçerli ve sayaç 1024'ten fazla ilerde olan kare geldi,
+- bu kaynaktan son geçerli kare en az 120 sn önce kabul edilmişti (düğüm sessizdi),
+- art arda 3 farklı, artan sayaçlı geçerli kare geldi (aynı karenin yeniden gönderimi sayılmaz).
+
+O zaman sayaç yeni değere çekilir ve panelde `sayac_esitlendi` olayı görünür (bilgi amaçlı). Eşitleme sürerken ilk iki kare kabul edilmez (ACK verilmez), bu yüzden yaklaşık iki rapor kaybolur. Eşitleme sürerken `klon_alarmi` verilmez. Düğüm aktifken (son 120 sn içinde geçerli kare varsa) büyük sıçrama hâlâ saldırı sayılır ve alarm verir. 16 bit sıra numarası en çok 9 tur döndüğü durumlar (yaklaşık 590 bin kare, haftalarca kapalı kalma) için de çözülür.
+
+Kalan risk: anahtarı çalan bir saldırgan, meşru düğüm sessizken sayacı ileri çekebilir ve düğümün sonraki kareleri `regression` olarak reddedilir; bu durum alarm verir (`sayac_esitlendi` + `klon_alarmi`). Anahtar çalınmışsa zaten her kare sahte üretilebilir; bu yüzden eşitleme güvenliği anahtarın gizliliğinden fazla azaltmaz.
+
 ## Bilinen sınırlar
 - **Tek ortak ağ anahtarı:** bir düğüm ele geçirilirse tüm ağ anahtarı gider. Düğüm başına anahtar türetme (ör. ağ anahtarı + düğüm kimliği) ileride değerlendirilecek.
 - **Hop alanları doğrulanmaz:** saldırgan `ttl` veya `next_hop`'u değiştirip paketi düşürtebilir (hizmet engelleme).
