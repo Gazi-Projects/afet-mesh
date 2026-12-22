@@ -40,6 +40,15 @@
 #endif
 #define AFET_OFF_LAST_HOP 7
 
+/* Yayılma faktörü (7-12). Ağdaki bütün düğümler ve gateway (--sf) aynı SF'de olmalı; farklıysa birbirini duymaz.
+ * SF yükseldikçe menzil artar ama yayın süresi katlanır: rapor ve HELLO periyodu buna göre uzatılmalıdır
+ * (python scripts/dugum.py bunu kendisi hesaplar ve -DDATA_PERIOD_MS, -DHELLO_PERIOD_MS verir). */
+#ifndef LORA_SF
+#define LORA_SF 7
+#endif
+#if LORA_SF < 7 || LORA_SF > 12
+#error "LORA_SF 7 ile 12 arasında olmalı"
+#endif
 #ifndef HELLO_PERIOD_MS
 #define HELLO_PERIOD_MS 30000u
 #endif
@@ -301,10 +310,13 @@ int main(void)
     board_init();
     spi2_init();
     sx127x_default_cfg(&cfg);
+    cfg.sf = LORA_SF;
 
     log_s("== LoRa düğümü ");
     log_u(NODE_ID);
-    log_s(" (433,175 MHz, SF7, 10 dBm) ==\n");
+    log_s(" (433,175 MHz, SF");
+    log_u(LORA_SF);
+    log_s(", 10 dBm) ==\n");
     radio_ok = sx127x_init(&radio, &hal, &cfg) == SX127X_OK;
     if (radio_ok) {
         sx127x_start_rx(&radio);
@@ -316,7 +328,7 @@ int main(void)
     afet_node_default_cfg(&ncfg);
     ncfg.hello_period_ms = HELLO_PERIOD_MS;
     ncfg.timeout_ms = 3 * HELLO_PERIOD_MS + 10000u; /* üç HELLO kaçarsa komşu düşer */
-    ncfg.ack_timeout_ms = 2000;                     /* gateway ACK'ı görev çevrimi beklemesi yüzünden gecikebilir */
+    ncfg.ack_timeout_ms = 1000u + (1000u << (LORA_SF - 7)); /* SF7'de 2 sn; yayın süresiyle birlikte uzar */
     afet_radio_if_t rif = {radio_tx, radio_busy, radio_rand, 0};
 #ifdef USE_SENSORS
     sensors_init(board_millis());

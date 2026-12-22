@@ -7,6 +7,7 @@ Kullanım (proje kökünden):
   python scripts/dugum.py yap 3 --duyar 1,2           # süzgeci elle ver
   python scripts/dugum.py yukle 2 --sn <seri no> --sensor     # derle + yükle (+ --log: 90 sn sonra çıktıyı oku)
   python scripts/dugum.py yap 2 --sensor --periyot 15  # menzil testi: rapor 15 sn'de bir (en az 15, görev çevrimi)
+  python scripts/dugum.py yap 2 --sensor --sf 9         # SF9: menzil artar, periyotlar yayın süresine göre otomatik uzar
   python scripts/dugum.py liste                       # bu bilgisayardan hangi karta ne yüklendi
   python scripts/dugum.py kartlar                     # bağlı ST-LINK seri numaraları
 
@@ -20,6 +21,9 @@ import sys
 import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, ROOT)
+
+from sim import duty_plan  # noqa: E402
 BUILD = os.path.join(ROOT, "firmware", "build")
 REGISTRY = os.path.join(BUILD, "dugumler.json")
 GATEWAY_ID = 1
@@ -57,10 +61,9 @@ def check_node_id(node):
         raise ValueError(f"düğüm kimliği 2-{MAX_ID} olmalı (1 = gateway): {node}")
 
 
-MIN_PERIOD_S = 15
 
 
-def build_args(node, sensor=False, hear=None, period_s=None):
+def build_args(node, sensor=False, hear=None, period_s=None, sf=7):
     """build_firmware.py'ye verilecek argümanlar. hear: duyulacak kimlikler listesi veya None (süzgeç yok)."""
     check_node_id(node)
     args = ["loranode", "--lora", f"-DNODE_ID={node}"]
@@ -68,15 +71,22 @@ def build_args(node, sensor=False, hear=None, period_s=None):
         args += ["--gps", "--mpu", "--ina", "-DUSE_SENSORS"]
     if hear is not None:
         args.append(f"-DHEAR_MASK={mask_of(hear)}u")
+    if not 7 <= sf <= 12:
+        raise ValueError(f"SF 7-12 arasında olmalı: {sf}")
+    minimum = duty_plan.min_report_period_s(sf)
+    if period_s is not None and period_s < minimum:
+        raise ValueError(f"SF{sf} için rapor periyodu en az {minimum:.1f} sn olmalı (%1 görev çevrimi sınırı)")
+    if sf != 7:
+        args.append(f"-DLORA_SF={sf}")
+        period_s = period_s if period_s is not None else duty_plan.default_report_period_s(sf)
+        args.append(f"-DHELLO_PERIOD_MS={duty_plan.default_hello_period_s(sf) * 1000}u")
     if period_s is not None:
-        if period_s < MIN_PERIOD_S:
-            raise ValueError(f"rapor periyodu en az {MIN_PERIOD_S} sn olmalı (%1 görev çevrimi sınırı)")
         args.append(f"-DDATA_PERIOD_MS={int(period_s * 1000)}u")
     return args
 
 
 def parse_options(argv):
-    """argv: node numarasından sonraki seçenekler. Dönüş: (sensor, hear, sn, log, chain, period_s)"""
+    """argv: node numarasından sonraki seçenekler. Dönüş: (sensor, hear, sn, log, chain, period_s, sf)"""
     sensor = "--sensor" in argv
     log = "--log" in argv
     sn = hear = chain = None
@@ -89,7 +99,8 @@ def parse_options(argv):
     period = float(argv[argv.index("--periyot") + 1]) if "--periyot" in argv else None
     if hear is not None and chain is not None:
         raise ValueError("--duyar ve --zincir birlikte verilmez")
-    return sensor, hear, sn, log, chain, period
+    sf = int(argv[argv.index("--sf") + 1]) if "--sf" in argv else 7
+    return sensor, hear, sn, log, chain, period, sf
 
 
 def run(cmd):
@@ -99,20 +110,20 @@ def run(cmd):
     return r.stdout
 
 
-def build(node, sensor, hear, period=None):
-    run([os.path.join("scripts", "build_firmware.py"), *build_args(node, sensor, hear, period)])
+def build(node, sensor, hear, period=None, sf=7):
+    run([os.path.join("scripts", "build_firmware.py"), *build_args(node, sensor, hear, period, sf)])
     for ext in ("bin", "elf"):
         shutil.copyfile(os.path.join(BUILD, f"loranode.{ext}"), os.path.join(BUILD, f"dugum-{node}.{ext}"))
     mask = "yok" if hear is None else ",".join(map(str, hear))
-    print(f"derlendi: dugum-{node}.bin  (kimlik {node}, duyduğu: {mask}, sensör: {'var' if sensor else 'yok'})")
+    print(f"derlendi: dugum-{node}.bin  (kimlik {node}, duyduğu: {mask}, sensör: {'var' if sensor else 'yok'}, SF{sf})")
 
 
-def remember(sn, node, sensor, hear):
+def remember(sn, node, sensor, hear, sf=7):
     reg = {}
     if os.path.exists(REGISTRY):
         with open(REGISTRY, encoding="utf-8") as f:
             reg = json.load(f)
-    reg[sn or "?"] = {"dugum": node, "sensor": sensor, "duyar": hear, "zaman": time.strftime("%Y-%m-%d %H:%M:%S")}
+    reg[sn or "?"] = {"dugum": node, "sensor": sensor, "duyar": hear, "sf": sf, "zaman": time.strftime("%Y-%m-%d %H:%M:%S")}
     with open(REGISTRY, "w", encoding="utf-8") as f:
         json.dump(reg, f, ensure_ascii=False, indent=1)
 
@@ -130,22 +141,24 @@ def main():
             sys.exit("kayıt yok")
         with open(REGISTRY, encoding="utf-8") as f:
             for sn, v in json.load(f).items():
-                print(f"kart {sn}: düğüm {v['dugum']}, sensör {'var' if v['sensor'] else 'yok'}, duyar {v['duyar']}, {v['zaman']}")
+                print(f"kart {sn}: düğüm {v['dugum']}, sensör {'var' if v['sensor'] else 'yok'}, duyar {v['duyar']}, SF{v.get('sf', 7)}, {v['zaman']}")
         return
     node = int(argv[1])
     try:
-        sensor, hear, sn, log, chain, period = parse_options(argv[2:])
+        sensor, hear, sn, log, chain, period, sf = parse_options(argv[2:])
         if chain is not None:
             hear = chain_hears(chain, node)
             print(f"zincir {chain}: gateway'i şu seçenekle başlatın: --hear {','.join(map(str, chain_hears(chain, GATEWAY_ID)))}")
-        build(node, sensor, hear, period)
+        build(node, sensor, hear, period, sf)
+        if sf != 7:
+            print(f"SF{sf}: gateway'i de --sf {sf} ile başlatın; SF farklıysa düğümler birbirini duymaz")
     except ValueError as e:
         sys.exit("HATA: " + str(e))
     if cmd == "yukle":
         if sn is None:
             sys.exit("HATA: --sn gerekli (kartlar komutuyla seri numaralarına bakın); yanlış karta yüklemeyi önler")
         run([os.path.join("scripts", "flash.py"), "dugum-" + str(node), "--sn", sn])
-        remember(sn, node, sensor, hear)
+        remember(sn, node, sensor, hear, sf)
         print(f"karta yüklendi: sn {sn} = düğüm {node}. Karta etiket yapıştırın.")
         if log:
             print(run([os.path.join("scripts", "flash.py"), "dugum-" + str(node), "--log-only", "--sn", sn, "--wait", "90"]))

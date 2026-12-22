@@ -7,9 +7,10 @@ import os
 import time
 from collections import deque
 
-from gateway.radio.sx127x import ChipNotFound, SX127x
+from gateway.radio.sx127x import ChipNotFound, Config, SX127x
 from gateway.receiver.db import Database
 from gateway.receiver.service import Gateway
+from sim import duty_plan
 from sim.lora import DutyCycle, airtime
 from sim.security import load_key
 from sim.wire import decode
@@ -97,6 +98,7 @@ def main():
     parser = argparse.ArgumentParser(description="Afet mesh gateway (LoRa)")
     parser.add_argument("--db", default="gateway.db")
     parser.add_argument("--hear", help="yalnızca bu düğüm numaralarını duy (virgülle, örn. 3); çok sekmeli deney için")
+    parser.add_argument("--sf", type=int, default=7, help="yayılma faktörü 7-12; ağdaki bütün düğümlerle aynı olmalı (varsayılan 7)")
     parser.add_argument("--kayit", help="alınan her kareyi CSV'ye yaz (saat, kaynak, tür, sıra, son sekme, RSSI, SNR, bayt); saha testi için")
     parser.add_argument("--origin", help="gateway'in konumu: enlem,boylam (derece); panelde (0,0) noktası olur. Verilmezse ilk alınan GPS konumu")
     args = parser.parse_args()
@@ -104,24 +106,33 @@ def main():
         raise SystemExit("MESH_AES_KEY tanımlı değil: düğümlerle ortak anahtar gerekir (.env)")
 
     spi = open_spi()
-    radio = SX127x(spi_xfer(spi), pi_reset)
+    if not 7 <= args.sf <= 12:
+        raise SystemExit("--sf 7 ile 12 arasında olmalı")
+    radio = SX127x(spi_xfer(spi), pi_reset, Config(sf=args.sf))
     radio.begin()
     radio.start_rx()
     gateway = Gateway(Database(args.db), load_key())
     if args.origin:
         lat, lon = (float(v) for v in args.origin.split(","))
         gateway.set_origin(lat, lon)
-    link = Link(radio, gateway, hear=[int(x) for x in args.hear.split(",")] if args.hear else None)
+    link = Link(radio, gateway, hello_period=float(duty_plan.default_hello_period_s(args.sf)), hear=[int(x) for x in args.hear.split(",")] if args.hear else None)
     kayit = None
     if args.kayit:
         yeni = not os.path.exists(args.kayit) or os.path.getsize(args.kayit) == 0
         kayit = open(args.kayit, "a", encoding="utf-8", buffering=1)
         if yeni:
             kayit.write("saat,kaynak,tur,sira,son_sekme,rssi_dbm,snr_db,bayt\n")
-    print("Gateway dinliyor (Ctrl+C ile çıkış)")
+    print(f"Gateway dinliyor, SF{args.sf}, HELLO {link.hello_period:.0f} sn (Ctrl+C ile çıkış)")
+    last_rx = time.monotonic()
     try:
         while True:
             event = link.step(time.monotonic())
+            if event and event[0] == "rx":
+                last_rx = time.monotonic()
+            elif time.monotonic() - last_rx > 120:
+                last_rx = time.monotonic()
+                print(f"{time.strftime('%H:%M:%S')} UYARI: 2 dakikadır kare alınmadı. Düğümler açık mı, anten takılı mı, "
+                      f"düğümlerin SF'i {args.sf} ile aynı mı?", flush=True)
             if event and event[0] == "rx":
                 try:
                     pkt = decode(event[1])

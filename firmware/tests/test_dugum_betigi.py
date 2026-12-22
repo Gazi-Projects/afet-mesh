@@ -39,8 +39,8 @@ def test_rejects_bad_ids():
 
 
 def test_options():
-    sensor, hear, sn, log, chain, period = dugum.parse_options(["--sensor", "--sn", "ABC", "--zincir", "1,3,2", "--log"])
-    assert (sensor, hear, sn, log, chain, period) == (True, None, "ABC", True, [1, 3, 2], None)
+    sensor, hear, sn, log, chain, period, sf = dugum.parse_options(["--sensor", "--sn", "ABC", "--zincir", "1,3,2", "--log"])
+    assert (sensor, hear, sn, log, chain, period, sf) == (True, None, "ABC", True, [1, 3, 2], None, 7)
     with pytest.raises(ValueError):
         dugum.parse_options(["--duyar", "1", "--zincir", "1,2"])
 
@@ -50,3 +50,17 @@ def test_period():
     with pytest.raises(ValueError):
         dugum.build_args(2, period_s=10)
     assert dugum.parse_options(["--periyot", "20"])[5] == 20
+
+
+def test_sf_options_scale_periods():
+    a = dugum.build_args(2, sf=9)
+    assert "-DLORA_SF=9" in a
+    data = [x for x in a if x.startswith("-DDATA_PERIOD_MS=")][0]
+    hello = [x for x in a if x.startswith("-DHELLO_PERIOD_MS=")][0]
+    assert int(data.split("=")[1][:-1]) >= 48_000 and int(hello.split("=")[1][:-1]) >= 82_000
+    with pytest.raises(ValueError):
+        dugum.build_args(2, sf=9, period_s=30)  # SF9 için çok kısa
+    with pytest.raises(ValueError):
+        dugum.build_args(2, sf=13)
+    assert "-DLORA_SF=7" not in dugum.build_args(2)  # SF7 mevcut davranış: ek bayrak yok
+    assert dugum.parse_options(["--sf", "10"])[6] == 10

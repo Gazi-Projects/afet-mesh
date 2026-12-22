@@ -50,6 +50,14 @@ Her adım geçmeden bir sonrakine geçmeyin.
 6. **Masada 10 dakikalık deneme:** Pi'de gateway'i `--origin <enlem>,<boylam> --kayit deneme.csv` ile başlatın; düğümler yanında iken panelde rapor, GPS konumu ve güç görünmeli. Sonra `python scripts/saha_analiz.py gateway.db` hata vermeden özet yazmalı. Gerçek saha verisine karışmaması için bu deneme sonrası ayrı bir veritabanı ve kayıt dosyası kullanın (`--db saha.db --kayit saha.csv`).
 7. **Pil:** tüm düğüm pilleri dolu, her yatak çıkışı 5 V, kartlar açılınca LED yanıyor.
 
+### SF karşılaştırması (isteğe bağlı, menzil deneyi için)
+Yayılma faktörü yükseldikçe alıcı duyarlılığı artar (menzil uzar), ama kare süresi katlanır: SF9'da yaklaşık 3,5 kat, SF10'da yaklaşık 6,5 kat uzar. Bu yüzden rapor periyodu da uzar (SF9'da yaklaşık 49 sn, SF10'da yaklaşık 91 sn) ve gecikme artar. Karşılaştırmak için aynı hatta önce SF7, sonra SF9 ile aynı menzil deneyini yapın:
+```
+python scripts/dugum.py yukle 2 --sn <SN> --sensor --sf 9        # periyotları kendisi hesaplar
+python -u -m gateway.radio.run --sf 9 --db saha_sf9.db --origin <enlem>,<boylam> --kayit saha_sf9.csv
+```
+**Bütün düğümler ve gateway aynı SF'de olmalı**; farklıysa birbirini duymaz (gateway 2 dakika kare alamazsa uyarı yazar). Her SF için ayrı veritabanı kullanın.
+
 ## 5. Sahada kurulum
 1. Gateway'i açık, yüksek ve engelsiz bir noktaya koyun (anten dik, metal ve duvardan uzak). Gateway konumunu telefondan alın (enlem, boylam, 6 hane).
 2. Pi'de gateway'i başlatın (`-u` şart, yoksa çıktı tamponlanır):
