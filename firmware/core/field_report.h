@@ -8,7 +8,8 @@
  * Gateway'deki gateway/receiver/report.py ile aynı düzen (büyük uçlu, 24 bayt):
  *   tür(1)=4, x(2)=0, y(2)=0, pil%(1)=255 (bilinmiyor), kod(1),
  *   enlem(4, mikroderece), boylam(4), uydu(1), hdop*10(1), hareketsiz_sn(2), bus_mV(2), akım_mA(2), bayraklar(1)
- * Bayraklar: bit0 = GPS fix var, bit1 = IMU çalışıyor, bit2 = INA219 çalışıyor, bit3 = IMU kalibre. */
+ * Bayraklar: bit0 = GPS fix var, bit1 = IMU çalışıyor, bit2 = INA219 çalışıyor, bit3 = IMU kalibre,
+ * bit4 = gecikmeli (kuyruktan). */
 
 #define AFET_FIELD_KIND 4
 #define AFET_FIELD_BYTES 24
@@ -16,6 +17,7 @@
 #define AFET_FIELD_FLAG_IMU 0x02
 #define AFET_FIELD_FLAG_INA 0x04
 #define AFET_FIELD_FLAG_CAL 0x08 /* IMU kalibrasyonu oturdu (jiroskop ofseti çıkarılıyor) */
+#define AFET_FIELD_FLAG_QUEUED 0x10 /* rapor yol yokken kuyruğa alındı: konum ile alınış anı farklı olabilir */
 
 typedef struct {
     uint8_t code;      /* rapor sayacı (alt 8 bit) */

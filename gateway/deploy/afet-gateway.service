@@ -1,0 +1,15 @@
+[Unit]
+Description=Afet Mesh gateway (LoRa alıcı)
+After=network.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/afet-mesh
+EnvironmentFile=/home/pi/afet-mesh/.env
+# GATEWAY_ARGS (.env içinde): örn. --origin 40.000000,32.000000 --sf 7 --kayit /home/pi/afet-mesh/saha.csv
+ExecStart=/home/pi/afet-mesh/venv/bin/python -u -m gateway.radio.run --db /home/pi/afet-mesh/gateway.db $GATEWAY_ARGS
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -134,3 +134,24 @@ def test_calibration_flag_accepted():
     from gateway.receiver.report import FIELD_FORMAT, KIND_FIELD, FLAG_CAL, FLAG_IMU
     raw = struct.pack(FIELD_FORMAT, KIND_FIELD, 0, 0, 255, 1, 0, 0, 0, 0, 12, 0, 0, FLAG_IMU | FLAG_CAL)
     assert decode_report(raw)["flags"] == FLAG_IMU | FLAG_CAL
+
+
+def test_queued_flag_marks_report_delayed_and_health_wdt_bit():
+    import struct
+    from gateway.receiver.report import FIELD_FORMAT, KIND_FIELD, FLAG_IMU, FLAG_QUEUED, encode_health_report
+    raw = struct.pack(FIELD_FORMAT, KIND_FIELD, 0, 0, 255, 1, 0, 0, 0, 0, 12, 0, 0, FLAG_IMU | FLAG_QUEUED)
+    assert decode_report(raw)["delayed"] == 1
+    assert decode_report(encode_field_report(1, still_s=4))["delayed"] == 0
+    h = decode_report(encode_health_report(1, faults=0x80 | 3))["health"]
+    assert (h["faults"], h["wdt_reset"]) == (3, 1)
+
+
+def test_clock_warning_when_pi_clock_behind():
+    from gateway.radio.run import clock_warning
+    db = Database()
+    assert clock_warning(db, 1000.0) is None  # kayıt yok
+    gw = Gateway(db, KEY, clock=lambda: 5000.0)
+    node = Sender(2, KEY, PersistentCounter({}, block=64))
+    gw.on_frame(encode(node.seal(1, 1, PacketType.DATA, encode_field_report(1, still_s=2))), rssi=-70)
+    assert clock_warning(db, 5030.0) is None   # saat ileride veya yakın
+    assert "geride" in clock_warning(db, 1000.0)  # saat 4000 sn geride

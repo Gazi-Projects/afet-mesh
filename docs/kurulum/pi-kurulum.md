@@ -82,6 +82,20 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now afet-dashboard
 systemctl status afet-dashboard
 ```
+**Gateway servisi (`afet-gateway`):** LoRa alıcıyı açılışta kendiliğinden başlatır, çökerse 5 sn sonra yeniden başlatır (elektrik kesilip gelince veya program takılınca elle müdahale gerekmez). `.env` dosyasına `MESH_AES_KEY` (düğümlerle aynı anahtar) ve isteğe bağlı `GATEWAY_ARGS` yazın, örneğin:
+```
+MESH_AES_KEY=<32 onaltılık karakter>
+GATEWAY_ARGS=--origin 40.000000,32.000000 --sf 7 --kayit /home/pi/afet-mesh/saha.csv
+```
+```
+sudo systemctl enable --now afet-gateway
+journalctl -u afet-gateway -f        # canlı çıktı (Ctrl+C ile çıkılır, servis durmaz)
+sudo systemctl restart afet-gateway  # seçenekleri değiştirince
+```
+Elle (`python -u -m gateway.radio.run ...`) çalıştırmadan önce servisi durdurun (`sudo systemctl stop afet-gateway`): aynı LoRa modülünü iki program birden kullanamaz.
+
+**Saat (RTC yok):** Pi'de gerçek zamanlı saat yoktur; internet olmadan açılışta saat son kapanış anına döner. Gateway açılırken saat veritabanındaki son kayıttan gerideyse uyarı yazar. Sahada saati elle ayarlayın (`sudo date -s "YYYY-MM-DD HH:MM:SS"`). Kalıcı çözüm DS3231 RTC modülüdür (isteğe bağlı; I2C: 3,3 V, SDA = GPIO2, SCL = GPIO3, `/boot/firmware/config.txt` içine `dtoverlay=i2c-rtc,ds3231`). Şu an elimizde RTC modülü yok; alınırsa bu satırla etkinleştirilir.
+
 Panel yalnızca Pi'nin kendi içinde (`127.0.0.1`) dinler, ağa açık değildir (panelde kimlik doğrulama yok). Bilgisayardan açmak için SSH tüneli kullanın: bilgisayarda `ssh -L 8000:127.0.0.1:8000 pi@<Pi adresi>` ile bağlanıp tarayıcıda `http://127.0.0.1:8000` adresini açın. (Köprü hizmeti `afet-bridge`, `.env` içinde uzak sunucu adresi ve API anahtarı tanımlanınca etkinleştirilir.)
 
 ## 7. Kontrol listesi

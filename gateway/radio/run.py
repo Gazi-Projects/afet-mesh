@@ -16,6 +16,16 @@ from sim.security import load_key
 from sim.wire import decode
 
 
+def clock_warning(db, now):
+    """Pi'nin saati (RTC yok) veritabanındaki son kayıttan geriyse uyarı metni, değilse None. Elektrik kesilince saat geri
+    kalabilir; kayıtların zamanı ve saha analizinin saat aralığı bundan bozulur."""
+    last = db.last_activity()
+    if last is not None and now < last - 60:
+        return ("UYARI: Pi saati veritabanındaki son kayıttan geride (RTC yok). Saati ayarlayın: "
+                "sudo date -s \"YYYY-MM-DD HH:MM:SS\"")
+    return None
+
+
 class Link:
     """Radyo ile Gateway servisi arası: alınanı işler, ACK ve HELLO'ları %1 yayın süresi içinde gönderir."""
 
@@ -111,7 +121,11 @@ def main():
     radio = SX127x(spi_xfer(spi), pi_reset, Config(sf=args.sf))
     radio.begin()
     radio.start_rx()
-    gateway = Gateway(Database(args.db), load_key())
+    db = Database(args.db)
+    warn = clock_warning(db, time.time())
+    if warn:
+        print(warn, flush=True)
+    gateway = Gateway(db, load_key())
     if args.origin:
         lat, lon = (float(v) for v in args.origin.split(","))
         gateway.set_origin(lat, lon)

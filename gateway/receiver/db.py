@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS messages (
     received_at REAL NOT NULL,
     kind INTEGER NOT NULL,
     x INTEGER, y INTEGER, battery INTEGER, code INTEGER, text TEXT,
-    rssi REAL, snr REAL, lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER
+    rssi REAL, snr REAL, delayed INTEGER, lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_messages_src ON messages(src);
 CREATE TABLE IF NOT EXISTS alarms (
@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS health_samples (
     src INTEGER NOT NULL,
     uptime_s INTEGER, rtt_last_ms INTEGER, rtt_avg_ms INTEGER, rtt_max_ms INTEGER, rtt_samples INTEGER,
     tx INTEGER, acked INTEGER, retx INTEGER, drop_retry INTEGER, drop_no_route INTEGER, drop_security INTEGER,
-    rx_crc INTEGER, rx_filtered INTEGER, faults INTEGER
+    rx_crc INTEGER, rx_filtered INTEGER, faults INTEGER, wdt_reset INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_health_src ON health_samples(src);
 CREATE TABLE IF NOT EXISTS outbox (
@@ -92,7 +92,8 @@ class Database:
     NEW_COLUMNS = {
         "nodes": [("last_snr", "REAL"), ("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
                   ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER"), ("fix_at", "REAL")],
-        "messages": [("snr", "REAL"), ("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
+        "health_samples": [("wdt_reset", "INTEGER")],
+        "messages": [("delayed", "INTEGER"), ("snr", "REAL"), ("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
                      ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER")],
     }
 
@@ -137,6 +138,12 @@ class Database:
                      report.get("still_s"), report.get("bus_mv"), report.get("cur_ma"), node_id))
             self.conn.commit()
 
+    def last_activity(self):
+        """Veritabanındaki en son kayıt zamanı (saat sapmasını yakalamak için); hiç kayıt yoksa None."""
+        r = self._one("SELECT MAX(t) AS t FROM (SELECT MAX(received_at) AS t FROM messages UNION ALL "
+                      "SELECT MAX(last_seen) FROM nodes)")
+        return r["t"] if r else None
+
     def nodes(self):
         return self._all("SELECT * FROM nodes ORDER BY node_id")
 
@@ -146,10 +153,10 @@ class Database:
         with self.lock:
             cur = self.conn.execute(
                 "INSERT OR IGNORE INTO messages(uid, src, counter, received_at, kind, x, y, battery, code, text, rssi, snr, "
-                "lat, lon, sats, still_s, bus_mv, cur_ma) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "lat, lon, sats, still_s, bus_mv, cur_ma, delayed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (uid, src, counter, now, report["kind"], report["x"], report["y"], report["battery"],
                  report["code"], report["text"], rssi, snr, report.get("lat"), report.get("lon"), report.get("sats"),
-                 report.get("still_s"), report.get("bus_mv"), report.get("cur_ma")))
+                 report.get("still_s"), report.get("bus_mv"), report.get("cur_ma"), report.get("delayed")))
             self.conn.commit()
             return cur.lastrowid if cur.rowcount else None
 
@@ -182,7 +189,7 @@ class Database:
 
     # ---- düğüm sağlık raporları (RTT ve sayaçlar) ----
     HEALTH_COLS = ("uptime_s", "rtt_last_ms", "rtt_avg_ms", "rtt_max_ms", "rtt_samples", "tx", "acked", "retx",
-                   "drop_retry", "drop_no_route", "drop_security", "rx_crc", "rx_filtered", "faults")
+                   "drop_retry", "drop_no_route", "drop_security", "rx_crc", "rx_filtered", "faults", "wdt_reset")
 
     def add_health(self, ts, src, h):
         with self.lock:

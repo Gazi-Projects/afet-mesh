@@ -43,7 +43,7 @@ Her adım geçmeden bir sonrakine geçmeyin.
    python scripts/dugum.py yukle 3 --sn <SN> --sensor --periyot 15      # düğüm 3
    ```
    Sahada **süzgeç vermeyin** (`--zincir`/`--duyar` yok): süzgeç yalnızca masa üstü çok sekme deneyi içindir. Karta düğüm numarasını etiketleyin; `python scripts/dugum.py liste` hangi karta ne yüklendiğini gösterir.
-5. **Gateway:** Pi'de güncel kodu çekin (`git pull`), anahtarı ortam değişkenine verin. Pi'nin saatini ayarlayın (ağ olmadan saat sapar; kayıtlar bu saatle tutulur):
+5. **Gateway:** Pi'de güncel kodu çekin (`git pull`), anahtarı ortam değişkenine verin (veya `afet-gateway` servisini kurun: [docs/kurulum/pi-kurulum.md](kurulum/pi-kurulum.md), bölüm 6; servis çalışırken elle başlatmadan önce `sudo systemctl stop afet-gateway`). Pi'nin saatini ayarlayın (ağ olmadan saat sapar; kayıtlar bu saatle tutulur):
    ```
    sudo date -s "YYYY-MM-DD HH:MM:SS"      # laptop saatiyle aynı
    ```
@@ -117,6 +117,19 @@ GPS'li düğümleri tanınan noktalara (örneğin üçgen köşelerine) koyun, b
    Çıktı: `docs/olcumler/veri/saha1.csv` ve `docs/olcumler/grafikler/sekil-saha1.png`; konsolda mesafe kovalarına göre RSSI, teslim oranı ve uydurulan yol kaybı üssü n.
 4. CSV ve grafiği commit edebilirsiniz. **Veritabanını (`*.db`) commit etmeyin:** içinde güvenlik sayaçları var, `.gitignore` zaten dışarıda tutar.
 5. Sonuçları tez ve README'ye işleyin. Ölçülmeyen şey için başarı iddia etmeyin; kötü çıkan sonuç da nedeniyle birlikte raporlanabilir.
+
+### Tekrarlı ölçüm özeti ve simülasyon kalibrasyonu
+Her ölçüm en az 3 kez tekrarlanır. İyileşme sürelerinin ortalamasını ve güven aralığını almak için tabloyu CSV'ye yazıp:
+```
+python scripts/tekrar_ozet.py docs/olcumler/veri/lora_iyilesme.csv iyilesme_s
+```
+Raporda "ortalama ± aralık (n = ...)" yazın; n küçükse bunu açıkça belirtin. `saha_analiz.py` çıktısındaki yol kaybı üssü ve 1 m kaybını simülasyonla karşılaştırmak için:
+```
+python scripts/sim_kalibre.py --n <üs> --pl0 <1 m kaybı> --olculen-menzil <metre>
+```
+
+### Ağ koptuğunda raporlar
+Düğüm gateway'e yol bulamazken saha raporlarını 8'e kadar kuyruğa alır ve yol gelince sırayla yollar. Bu raporlar "gecikmeli" işaretlenir; konumları alındıkları yerle aynı olduğu için RSSI-mesafe analizine katılmaz, ama panelde ve mesaj sayımında görünür. Düğüm 10 sn'den uzun takılırsa watchdog kartı yeniden başlatır; bu durum sağlık raporunda ve `saha_analiz.py` düğüm sağlığı satırında "watchdog sıfırlaması: evet" olarak görünür.
 
 ## 9. Sorun giderme
 

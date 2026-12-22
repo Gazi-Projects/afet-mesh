@@ -112,6 +112,21 @@
 #define I2C_SR1_ERR_MASK 0xFF00u /* BERR, ARLO, AF, OVR, ... */
 #define I2C_SR2_BUSY (1u << 1)
 
+/* Bağımsız watchdog (IWDG) ve sıfırlama nedeni (RCC_CSR) */
+#define IWDG_KR REG32(0x40003000u)
+#define IWDG_PR REG32(0x40003004u)
+#define IWDG_RLR REG32(0x40003008u)
+#define IWDG_SR REG32(0x4000300Cu)
+#define DBGMCU_APB1_FZ REG32(0xE0042008u)
+#define DBGMCU_APB1_FZ_IWDG_STOP (1u << 12)
+#define RCC_CSR REG32(0x40023874u)
+#define RCC_CSR_RMVF (1u << 24)
+#define RCC_CSR_BORRSTF (1u << 25)
+#define RCC_CSR_PINRSTF (1u << 26)
+#define RCC_CSR_PORRSTF (1u << 27)
+#define RCC_CSR_SFTRSTF (1u << 28)
+#define RCC_CSR_IWDGRSTF (1u << 29)
+
 /* Hata ayıklama izleme birimi: çevrim sayacı (DWT) ile süre ölçümü */
 #define DEMCR REG32(0xE000EDFCu)
 #define DWT_CTRL REG32(0xE0001000u)

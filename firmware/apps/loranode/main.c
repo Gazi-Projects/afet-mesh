@@ -6,9 +6,11 @@
 #include "health_report.h"
 #include "neigh_report.h"
 #include "node.h"
+#include "report_queue.h"
 #include "spi.h"
 #include "stm32f407.h"
 #include "sx127x.h"
+#include "wdt.h"
 
 /* Saha sensörleri (isteğe bağlı): -DUSE_SENSORS ve derlemede --gps --mpu --ina.
  * GPS: USART2 (PA3 = RX <- modülün TX'i, 9600 baud). IMU ve INA219: I2C1 (PB6 = SCL, PB9 = SDA), 3,3 V.
@@ -61,6 +63,8 @@
 #define SUMMARY_AT_MS 80000u
 #define HEALTH_PERIOD_MS 1000u
 #define TXQ_SLOTS 4
+#define WDT_TIMEOUT_MS 10000u /* nominal; RC saat yüzünden gerçek süre 6-16 sn. En uzun bekleme: flash sektör silme (~2 sn) */
+#define DRAIN_PERIOD_MS 2000u /* kuyruktaki raporlar bu aralıkla boşaltılır (görev çevrimini zorlamamak için) */
 #define HEALTH_EVERY 8u /* her 8. raporda bir sağlık raporu (RTT ve sayaçlar) */
 #define NEIGH_EVERY 4u /* her 4. raporda bir komşu raporu (görev çevrimi: ek yayın payı küçük kalır) */
 #define STILL_CAL_S 3u /* bu kadar sn hareketsizse IMU kalibrasyonu öğrenir */
@@ -237,6 +241,7 @@ static void hal_reset(void *ctx)
 static const uint8_t KEY[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}; /* yalnızca deneme anahtarı */
 
 static sx127x_t radio;
+static afet_rq_t rq;
 static afet_node_t node;
 static int radio_ok; /* modül yanıt veriyor mu; vermiyorsa yeniden kurulmaya çalışılır */
 static uint32_t rng = 2463534242u + 7919u * NODE_ID;
@@ -320,9 +325,11 @@ int main(void)
     sx127x_cfg_t cfg;
 
     board_init();
+    uint32_t reset_cause = wdt_reset_cause();
     spi2_init();
     sx127x_default_cfg(&cfg);
     cfg.sf = LORA_SF;
+    afet_rq_init(&rq);
 
     log_s("== LoRa düğümü ");
     log_u(NODE_ID);
@@ -348,10 +355,16 @@ int main(void)
     afet_node_init(&node, NODE_ID, 0, &ncfg, &rif, KEY, flash_counter_load(), persist, 0, board_millis());
 
     uint32_t next_data = DATA_PERIOD_MS, sent_data = 0, rx_ok = 0, rx_crc = 0, rx_filtered = 0, green_until = 0, blue_until = 0;
-    uint32_t last_acked = 0;
+    uint32_t last_acked = 0, report_no = 0, next_drain = 0;
+    int wdt_flag = (reset_cause & WDT_RESET_WATCHDOG) != 0;
+    if (wdt_flag) {
+        log_s("UYARI: önceki açılış watchdog sıfırlamasıyla bitti (program takılmıştı)\n");
+    }
+    wdt_start(WDT_TIMEOUT_MS);
     uint32_t next_health = HEALTH_PERIOD_MS, faults = 0;
     int had_route = 0, summarized = 0;
     for (;;) {
+        wdt_kick();
         uint32_t now = board_millis();
         uint8_t buf[AFET_MAX_FRAME + 8];
         size_t len = 0;
@@ -424,38 +437,67 @@ int main(void)
 
         if (now >= next_data) {
             next_data += DATA_PERIOD_MS;
-            if (node.routing.route.valid) {
-                /* Rapor biçimi (gateway/receiver/report.py). Sensörsüz: tür 1 (durum), 7 bayt.
-                 * Sensörlü: tür 4 (saha raporu, 24 bayt: konum, hareketsizlik, güç). */
+            /* Rapor biçimi (gateway/receiver/report.py). Sensörsüz: tür 1 (durum), 7 bayt.
+             * Sensörlü: tür 4 (saha raporu, 24 bayt: konum, hareketsizlik, güç).
+             * Yol yoksa (veya öncekiler hâlâ kuyruktaysa) rapor kuyruğa alınır ve yol gelince sırayla yollanır. */
 #ifdef USE_SENSORS
-                uint8_t payload[AFET_FIELD_BYTES];
-                size_t plen = sensors_report(payload, (uint8_t)sent_data, now);
+            uint8_t payload[AFET_FIELD_BYTES];
+            size_t plen = sensors_report(payload, (uint8_t)report_no, now);
 #else
-                uint8_t payload[7] = {1, 0, 0, 0, 0, 100, (uint8_t)sent_data};
-                size_t plen = sizeof(payload);
+            uint8_t payload[7] = {1, 0, 0, 0, 0, 100, (uint8_t)report_no};
+            size_t plen = sizeof(payload);
 #endif
-                if (afet_node_send_data(&node, payload, plen, now)) {
-                    sent_data++;
-                    if (sent_data % NEIGH_EVERY == 0) {
-                        uint8_t nb[AFET_NEIGH_REPORT_MAX_BYTES];
-                        size_t nlen = afet_neigh_pack(node.neigh, AFET_MAX_NEIGH, now, ncfg.timeout_ms, (uint8_t)sent_data, nb);
-                        afet_node_send_data(&node, nb, nlen, now);
-                    }
-                    if (sent_data % HEALTH_EVERY == 2) {
-                        uint8_t hb[AFET_HEALTH_BYTES];
-                        afet_health_extra_t hx = {now / 1000u, rx_crc, rx_filtered, (uint8_t)(faults > 255 ? 255 : faults)};
-                        afet_health_pack(&node.stats, &hx, (uint8_t)sent_data, hb);
-                        afet_node_send_data(&node, hb, sizeof(hb), now);
-                    }
-                    log_s("veri yollandı #");
-                    log_u(sent_data);
-#ifdef USE_SENSORS
-                    log_s(payload[23] & AFET_FIELD_FLAG_GPS ? " gps" : " gps-yok");
-                    log_s(payload[23] & AFET_FIELD_FLAG_IMU ? " imu" : " imu-yok");
-                    log_s(payload[23] & AFET_FIELD_FLAG_INA ? " ina" : " ina-yok");
-#endif
-                    log_c('\n');
+            report_no++;
+            int sent = 0;
+            if (node.routing.route.valid && !rq.count) {
+                sent = afet_node_send_data(&node, payload, plen, now);
+            }
+            if (sent) {
+                sent_data++;
+                if (report_no % NEIGH_EVERY == 0) {
+                    uint8_t nb[AFET_NEIGH_REPORT_MAX_BYTES];
+                    size_t nlen = afet_neigh_pack(node.neigh, AFET_MAX_NEIGH, now, ncfg.timeout_ms, (uint8_t)report_no, nb);
+                    afet_node_send_data(&node, nb, nlen, now);
                 }
+                if (report_no % HEALTH_EVERY == 2) {
+                    uint8_t hb[AFET_HEALTH_BYTES];
+                    uint8_t flt = (uint8_t)((faults > 127 ? 127 : faults) | (wdt_flag ? 0x80 : 0)); /* bit7 = watchdog sıfırlaması */
+                    afet_health_extra_t hx = {now / 1000u, rx_crc, rx_filtered, flt};
+                    afet_health_pack(&node.stats, &hx, (uint8_t)report_no, hb);
+                    afet_node_send_data(&node, hb, sizeof(hb), now);
+                }
+                log_s("veri yollandı #");
+                log_u(report_no);
+            } else {
+#ifdef USE_SENSORS
+                payload[23] |= AFET_FIELD_FLAG_QUEUED;
+#endif
+                afet_rq_push(&rq, payload, plen);
+                log_s("rapor kuyruğa #");
+                log_u(report_no);
+                log_s(" (kuyrukta ");
+                log_u(rq.count);
+                log_s(")");
+            }
+#ifdef USE_SENSORS
+            log_s(payload[23] & AFET_FIELD_FLAG_GPS ? " gps" : " gps-yok");
+            log_s(payload[23] & AFET_FIELD_FLAG_IMU ? " imu" : " imu-yok");
+            log_s(payload[23] & AFET_FIELD_FLAG_INA ? " ina" : " ina-yok");
+#endif
+            log_c('\n');
+        }
+
+        /* Kuyruğu boşalt: yol varsa en eski rapor, DRAIN_PERIOD_MS aralıkla */
+        if (rq.count && node.routing.route.valid && now >= next_drain) {
+            size_t qlen = 0;
+            const uint8_t *qp = afet_rq_peek(&rq, &qlen);
+            if (qp && afet_node_send_data(&node, qp, qlen, now)) {
+                afet_rq_pop(&rq);
+                sent_data++;
+                next_drain = now + DRAIN_PERIOD_MS;
+                log_s("kuyruktan yollandı (kalan ");
+                log_u(rq.count);
+                log_s(")\n");
             }
         }
 

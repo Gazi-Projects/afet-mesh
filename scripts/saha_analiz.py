@@ -10,7 +10,7 @@ Kullanım (proje kökünden):
 Mesafe: raporun GPS konumu ile gateway konumu (veritabanındaki origin; gateway --origin ile başlatılmışsa
 o, yoksa ilk alınan konum) arasındaki büyük daire uzaklığı. Teslim oranı: düğümün rapor sayacındaki (kod, 0-255
 döner) atlamalardan hesaplanır; atlanan raporlar, kendinden sonra alınan raporun mesafe kovasına yazılır.
-Gateway açıldıktan sonra yeniden başlayan düğümün sayacı sıfırlanır: 40'tan büyük atlamalar "yeniden başlama"
+Kuyruktan geç gelen (gecikmeli) raporlar analize katılmaz. Gateway açıldıktan sonra yeniden başlayan düğümün sayacı sıfırlanır: 40'tan büyük atlamalar "yeniden başlama"
 sayılır ve kayıp hesabına katılmaz."""
 import csv
 import math
@@ -44,6 +44,8 @@ def load_samples(db_path, node=None, start=None, end=None):
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)")}
     snr_col = "snr" if "snr" in cols else "NULL AS snr"  # SNR sütunu eski veritabanlarında yok
     sql = f"SELECT src, received_at, rssi, {snr_col}, code, lat, lon FROM messages WHERE kind=4 AND lat IS NOT NULL"
+    if "delayed" in cols:
+        sql += " AND (delayed IS NULL OR delayed=0)"  # kuyruktan gelen raporun konumu alındığı yerden farklı olabilir
     args = []
     if node is not None:
         sql += " AND src=?"
@@ -177,7 +179,8 @@ def health_summary(db_path):
         lines.append(f"düğüm {r['src']}: sekme teslim {hop} (onay {r['acked']}, vazgeçilen {r['drop_retry']}), "
                      f"yeniden gönderim oranı {retx}, RTT ort {r['rtt_avg_ms']} ms maks {r['rtt_max_ms']} ms "
                      f"({r['rtt_samples']} örnek), CRC hatalı {r['rx_crc']}, süzülen {r['rx_filtered']}, "
-                     f"modül arızası {r['faults']}, açılıştan beri {r['uptime_s']} sn")
+                     f"modül arızası {r['faults']}, watchdog sıfırlaması {'evet' if r['wdt_reset'] else 'hayır'}, "
+                     f"açılıştan beri {r['uptime_s']} sn")
     return "\n".join(lines)
 
 

@@ -100,3 +100,14 @@ def test_snr_in_buckets(tmp_path):
     samples, _ = sa.load_samples(path)
     b = {r["alt_m"]: r for r in sa.buckets(samples, 100)}
     assert b[0]["snr_ort"] == 8.0 and b[200]["snr_ort"] == -4.0
+
+
+def test_delayed_reports_excluded(tmp_path):
+    path = make_db(tmp_path, [(2, 1, 50, -60), (2, 2, 60, -61), (2, 3, 70, -62)])
+    import sqlite3
+    c = sqlite3.connect(path)
+    c.execute("UPDATE messages SET delayed=1 WHERE uid='2:1'")
+    c.commit()
+    c.close()
+    samples, _ = sa.load_samples(path)
+    assert len(samples) == 2

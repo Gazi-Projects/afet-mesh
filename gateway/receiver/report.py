@@ -24,7 +24,7 @@ SNR_UNKNOWN = -128
 # tür, x, y, pil %, kod, enlem (mikroderece), boylam, uydu, hdop*10, hareketsiz sn, bus mV, akım mA, bayraklar
 FIELD_FORMAT = ">BhhBBiiBBHHhB"
 FIELD_BYTES = struct.calcsize(FIELD_FORMAT)
-FLAG_GPS, FLAG_IMU, FLAG_INA, FLAG_CAL = 1, 2, 4, 8
+FLAG_GPS, FLAG_IMU, FLAG_INA, FLAG_CAL, FLAG_QUEUED = 1, 2, 4, 8, 16
 BATTERY_UNKNOWN = 255
 MAX_TEXT = 24
 
@@ -65,6 +65,9 @@ def _decode_health(payload):
         raise ValueError("sağlık raporu 31 bayt olmalı")
     vals = struct.unpack(HEALTH_FORMAT, payload)
     health = dict(zip(HEALTH_FIELDS, vals[2:]))
+    # "faults" baytı: alt 7 bit radyo modülü arıza sayısı, bit 7 = son açılış watchdog sıfırlamasıyla başladı
+    health["wdt_reset"] = health["faults"] >> 7
+    health["faults"] &= 0x7F
     return {"kind": KIND_HEALTH, "x": None, "y": None, "battery": None, "code": vals[1], "text": "",
             "lat": None, "lon": None, "sats": None, "hdop": None, "still_s": None, "bus_mv": None, "cur_ma": None,
             "flags": 0, "health": health}
@@ -91,7 +94,7 @@ def _decode_field(payload):
     if len(payload) != FIELD_BYTES:
         raise ValueError("saha raporu 24 bayt olmalı")
     (_, _, _, battery, code, lat, lon, sats, hdop, still, bus_mv, cur_ma, flags) = struct.unpack(FIELD_FORMAT, payload)
-    if flags & ~(FLAG_GPS | FLAG_IMU | FLAG_INA | FLAG_CAL):
+    if flags & ~(FLAG_GPS | FLAG_IMU | FLAG_INA | FLAG_CAL | FLAG_QUEUED):
         raise ValueError("bilinmeyen bayrak")
     has_gps = bool(flags & FLAG_GPS)
     if has_gps and not (-90_000_000 <= lat <= 90_000_000 and -180_000_000 <= lon <= 180_000_000):
@@ -102,7 +105,7 @@ def _decode_field(payload):
             "sats": sats if has_gps else None, "hdop": hdop / 10 if has_gps else None,
             "still_s": still if flags & FLAG_IMU else None,
             "bus_mv": bus_mv if flags & FLAG_INA else None, "cur_ma": cur_ma if flags & FLAG_INA else None,
-            "flags": flags}
+            "flags": flags, "delayed": 1 if flags & FLAG_QUEUED else 0}
 
 
 def decode_report(payload):
