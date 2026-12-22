@@ -41,7 +41,9 @@ def load_samples(db_path, node=None, start=None, end=None):
     if "origin_lat" not in kv:
         raise SystemExit("veritabanında gateway konumu yok (hiç GPS'li rapor alınmamış)")
     origin = (float(kv["origin_lat"]), float(kv["origin_lon"]))
-    sql = "SELECT src, received_at, rssi, code, lat, lon FROM messages WHERE kind=4 AND lat IS NOT NULL"
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(messages)")}
+    snr_col = "snr" if "snr" in cols else "NULL AS snr"  # SNR sütunu eski veritabanlarında yok
+    sql = f"SELECT src, received_at, rssi, {snr_col}, code, lat, lon FROM messages WHERE kind=4 AND lat IS NOT NULL"
     args = []
     if node is not None:
         sql += " AND src=?"
@@ -63,7 +65,7 @@ def load_samples(db_path, node=None, start=None, end=None):
                 lost = gap - 1
         prev[r["src"]] = r["code"]
         samples.append({"src": r["src"], "t": r["received_at"], "dist": haversine_m(*origin, r["lat"], r["lon"]),
-                        "rssi": r["rssi"], "lost": lost})
+                        "rssi": r["rssi"], "snr": r["snr"], "lost": lost})
     return samples, origin
 
 
@@ -71,11 +73,13 @@ def buckets(samples, width=100):
     out = {}
     for s in samples:
         b = int(s["dist"] // width)
-        row = out.setdefault(b, {"alt": b * width, "ust": (b + 1) * width, "alinan": 0, "kayip": 0, "rssi": []})
+        row = out.setdefault(b, {"alt": b * width, "ust": (b + 1) * width, "alinan": 0, "kayip": 0, "rssi": [], "snr": []})
         row["alinan"] += 1
         row["kayip"] += s["lost"]
         if s["rssi"] is not None:
             row["rssi"].append(s["rssi"])
+        if s.get("snr") is not None:
+            row["snr"].append(s["snr"])
     res = []
     for b in sorted(out):
         r = out[b]
@@ -84,7 +88,8 @@ def buckets(samples, width=100):
         res.append({"alt_m": r["alt"], "ust_m": r["ust"], "alinan": r["alinan"], "kayip": r["kayip"],
                     "pdr": round(r["alinan"] / n, 3) if n else None,
                     "rssi_ort": round(sum(rs) / len(rs), 1) if rs else None,
-                    "rssi_min": min(rs) if rs else None, "rssi_max": max(rs) if rs else None})
+                    "rssi_min": min(rs) if rs else None, "rssi_max": max(rs) if rs else None,
+                    "snr_ort": round(sum(r["snr"]) / len(r["snr"]), 1) if r["snr"] else None})
     return res
 
 
@@ -109,10 +114,10 @@ def summary(samples, origin, width):
     if not samples:
         return "\n".join(lines)
     lines.append(f"en uzak alınan rapor: {max(s['dist'] for s in samples):.0f} m")
-    lines.append("kova (m)      alınan kayıp   PDR   RSSI ort (min..maks)")
+    lines.append("kova (m)      alınan kayıp   PDR   RSSI ort (min..maks)  SNR ort")
     for b in buckets(samples, width):
         lines.append(f"{b['alt_m']:>4}-{b['ust_m']:<4}   {b['alinan']:>5} {b['kayip']:>5}  "
-                     f"{'-' if b['pdr'] is None else format(b['pdr'], '.2f'):>5}   {b['rssi_ort']} ({b['rssi_min']}..{b['rssi_max']})")
+                     f"{'-' if b['pdr'] is None else format(b['pdr'], '.2f'):>5}   {b['rssi_ort']} ({b['rssi_min']}..{b['rssi_max']})  {b['snr_ort']}")
     fit = fit_path_loss(samples)
     if fit:
         lines.append(f"uydurulan yol kaybı üssü n = {fit[0]:.2f} (simülasyon {SIM_N}), 1 m kaybı = {fit[1]:.1f} dB (simülasyon {SIM_PL0_DB})")

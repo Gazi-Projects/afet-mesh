@@ -60,7 +60,7 @@ class Link:
             event = None
         if event and event[0] == "rx":
             self.stats["rx"] += 1
-            self.queue.extend(self.gateway.on_frame(event[1], rssi=event[2]))
+            self.queue.extend(self.gateway.on_frame(event[1], rssi=event[2], snr=event[3]))
         elif event and event[0] == "crc_error":
             self.stats["crc_error"] += 1
         if now >= self.next_hello:

@@ -111,7 +111,7 @@ class Gateway:
         hello = self.tx.seal(BROADCAST, BROADCAST, PacketType.HELLO, encode_hello(seq, 0, 0), ttl=1)
         return encode(hello)
 
-    def on_frame(self, raw, rssi=None):
+    def on_frame(self, raw, rssi=None, snr=None):
         """Bir kare işler. Dönüş: gönderilmesi gereken kareler (ACK) listesi."""
         now = self.clock()
         if self.persist and now - self._last_flush >= self.flush_s:
@@ -125,7 +125,7 @@ class Gateway:
             status, _ = self.rx.open(pkt)
             self.db.count_status("hello_" + status)
             if status == "ok":
-                self.db.touch_node(pkt.src, now, rssi, hello=True)
+                self.db.touch_node(pkt.src, now, rssi, hello=True, snr=snr)
             self._security_log(pkt, status, now)
             return []
         if pkt.ptype != PacketType.DATA or pkt.next_hop != self.gw_id:
@@ -143,8 +143,8 @@ class Gateway:
             if report.get("lat") is not None:
                 report["x"], report["y"] = self._to_xy(report["lat"], report["lon"])
             uid = f"{pkt.src}:{counter}"
-            if self.db.insert_message(uid, pkt.src, counter, now, report, rssi):
-                self.db.touch_node(pkt.src, now, rssi, report=report)
+            if self.db.insert_message(uid, pkt.src, counter, now, report, rssi, snr):
+                self.db.touch_node(pkt.src, now, rssi, report=report, snr=snr)
                 if report.get("links"):
                     self.db.add_links(now, pkt.src, report["links"])
                 if report.get("health"):

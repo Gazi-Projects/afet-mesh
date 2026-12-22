@@ -88,3 +88,15 @@ def test_health_summary(tmp_path):
     db.conn.close()
     text = sa.health_summary(db_path)
     assert "düğüm 2" in text and "0.95" in text and "0.20" in text and "RTT ort 900 ms" in text
+
+
+def test_snr_in_buckets(tmp_path):
+    path = make_db(tmp_path, [(2, 1, 50, -60), (2, 2, 60, -62), (2, 3, 250, -90)])
+    import sqlite3
+    c = sqlite3.connect(path)
+    c.executemany("UPDATE messages SET snr=? WHERE uid=?", [(9.0, "2:0"), (7.0, "2:1"), (-4.0, "2:2")])
+    c.commit()
+    c.close()
+    samples, _ = sa.load_samples(path)
+    b = {r["alt_m"]: r for r in sa.buckets(samples, 100)}
+    assert b[0]["snr_ort"] == 8.0 and b[200]["snr_ort"] == -4.0

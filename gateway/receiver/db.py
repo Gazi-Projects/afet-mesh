@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     node_id INTEGER PRIMARY KEY,
     first_seen REAL NOT NULL,
     last_seen REAL NOT NULL,
-    last_rssi REAL,
+    last_rssi REAL, last_snr REAL,
     x INTEGER, y INTEGER, battery INTEGER, last_kind INTEGER,
     lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER, fix_at REAL,
     msg_count INTEGER NOT NULL DEFAULT 0,
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS messages (
     received_at REAL NOT NULL,
     kind INTEGER NOT NULL,
     x INTEGER, y INTEGER, battery INTEGER, code INTEGER, text TEXT,
-    rssi REAL, lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER
+    rssi REAL, snr REAL, lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_messages_src ON messages(src);
 CREATE TABLE IF NOT EXISTS alarms (
@@ -90,9 +90,9 @@ class Database:
 
     # Eski veritabanlarına (Pi'deki gateway.db) yeni sütunları ekler. Veritabanı silinmez: güvenlik sayaçları orada.
     NEW_COLUMNS = {
-        "nodes": [("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
+        "nodes": [("last_snr", "REAL"), ("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
                   ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER"), ("fix_at", "REAL")],
-        "messages": [("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
+        "messages": [("snr", "REAL"), ("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
                      ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER")],
     }
 
@@ -113,15 +113,15 @@ class Database:
             return dict(r) if r else None
 
     # ---- düğümler ----
-    def touch_node(self, node_id, now, rssi=None, hello=False, report=None):
+    def touch_node(self, node_id, now, rssi=None, hello=False, report=None, snr=None):
         with self.lock:
             row = self.conn.execute("SELECT node_id FROM nodes WHERE node_id=?", (node_id,)).fetchone()
             if row is None:
                 self.conn.execute("INSERT INTO nodes(node_id, first_seen, last_seen) VALUES (?,?,?)",
                                   (node_id, now, now))
-            self.conn.execute("UPDATE nodes SET last_seen=?, last_rssi=COALESCE(?, last_rssi), "
+            self.conn.execute("UPDATE nodes SET last_seen=?, last_rssi=COALESCE(?, last_rssi), last_snr=COALESCE(?, last_snr), "
                               "hello_count=hello_count+? WHERE node_id=?",
-                              (now, rssi, 1 if hello else 0, node_id))
+                              (now, rssi, snr, 1 if hello else 0, node_id))
             if report:
                 # Konum ve ölçümler yeni raporda yoksa (fix yok, sensör yok) son bilinen değer korunur.
                 has_fix = report.get("lat") is not None
@@ -141,14 +141,14 @@ class Database:
         return self._all("SELECT * FROM nodes ORDER BY node_id")
 
     # ---- mesajlar ----
-    def insert_message(self, uid, src, counter, now, report, rssi=None):
+    def insert_message(self, uid, src, counter, now, report, rssi=None, snr=None):
         # Aynı uid ikinci kez gelirse eklenmez (çift kayıt önleme). Dönüş: yeni satır id'si veya None
         with self.lock:
             cur = self.conn.execute(
-                "INSERT OR IGNORE INTO messages(uid, src, counter, received_at, kind, x, y, battery, code, text, rssi, "
-                "lat, lon, sats, still_s, bus_mv, cur_ma) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO messages(uid, src, counter, received_at, kind, x, y, battery, code, text, rssi, snr, "
+                "lat, lon, sats, still_s, bus_mv, cur_ma) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (uid, src, counter, now, report["kind"], report["x"], report["y"], report["battery"],
-                 report["code"], report["text"], rssi, report.get("lat"), report.get("lon"), report.get("sats"),
+                 report["code"], report["text"], rssi, snr, report.get("lat"), report.get("lon"), report.get("sats"),
                  report.get("still_s"), report.get("bus_mv"), report.get("cur_ma")))
             self.conn.commit()
             return cur.lastrowid if cur.rowcount else None
