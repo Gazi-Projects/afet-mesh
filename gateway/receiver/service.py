@@ -1,3 +1,4 @@
+import math
 import time
 
 from gateway.receiver.db import Database
@@ -9,6 +10,7 @@ from sim.wire import decode, encode
 
 GATEWAY_ID = 1
 FLUSH_SECONDS = 5.0
+STILL_ALARM_S = 300  # bu kadar saniye hareketsiz kalan düğüm için alarm (enkaz altında kalmış olabilir)
 
 
 class DbDict:
@@ -46,6 +48,38 @@ class Gateway:
         else:
             self.tx = Sender(gw_id, key)
         self._alarm_seen = 0
+        self._still_alarmed = set()
+
+    def set_origin(self, lat, lon):
+        """Panel koordinat düzleminin (0, 0) noktası: gateway'in bulunduğu yer (derece). Veritabanında saklanır."""
+        self.db.kv_set("origin_lat", repr(float(lat)))
+        self.db.kv_set("origin_lon", repr(float(lon)))
+
+    def _origin(self, lat, lon):
+        olat, olon = self.db.kv_get("origin_lat"), self.db.kv_get("origin_lon")
+        if olat is None or olon is None:
+            # Gateway konumu verilmediyse ilk alınan konum başlangıç sayılır (panel yine göreli çalışır)
+            self.set_origin(lat, lon)
+            return lat, lon
+        return float(olat), float(olon)
+
+    def _to_xy(self, lat, lon):
+        """Enlem/boylam -> gateway'e göre metre (x doğu, y kuzey). Birkaç km için düz yaklaşım yeterli."""
+        olat, olon = self._origin(lat, lon)
+        x = (lon - olon) * 111_320.0 * math.cos(math.radians(olat))
+        y = (lat - olat) * 110_574.0
+        return round(x), round(y)
+
+    def _still_check(self, src, report, now):
+        still = report.get("still_s")
+        if still is None:
+            return
+        if still >= STILL_ALARM_S:
+            if src not in self._still_alarmed:
+                self._still_alarmed.add(src)
+                self.db.add_alarm(now, src, "hareketsiz", f"{still} sn boyunca hareket yok")
+        else:
+            self._still_alarmed.discard(src)
 
     def flush(self):
         """Değişen güvenlik durumlarını tek işlemde yazar."""
@@ -105,12 +139,16 @@ class Gateway:
             except ValueError as e:
                 self.db.add_alarm(now, pkt.src, "rapor_hatasi", str(e))
                 return [self._ack(pkt)]
+            if report.get("lat") is not None:
+                report["x"], report["y"] = self._to_xy(report["lat"], report["lon"])
             uid = f"{pkt.src}:{counter}"
             if self.db.insert_message(uid, pkt.src, counter, now, report, rssi):
                 self.db.touch_node(pkt.src, now, rssi, report=report)
+                self._still_check(pkt.src, report, now)
                 self.db.enqueue(uid, {"uid": uid, "src": pkt.src, "counter": counter, "kind": KIND_NAMES[report["kind"]],
                                       "x": report["x"], "y": report["y"], "battery": report["battery"],
-                                      "code": report["code"], "text": report["text"], "received_at": now}, now)
+                                      "code": report["code"], "text": report["text"], "received_at": now,
+                                      **{k: report.get(k) for k in ("lat", "lon", "sats", "still_s", "bus_mv", "cur_ma")}}, now)
             out.append(self._ack(pkt))
         elif status == "dup":
             out.append(self._ack(pkt))

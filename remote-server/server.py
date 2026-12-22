@@ -14,9 +14,15 @@ class Message(BaseModel):
     src: int
     counter: int
     kind: str
-    x: int
-    y: int
-    battery: int
+    x: int | None = None
+    y: int | None = None
+    battery: int | None = None
+    lat: float | None = None
+    lon: float | None = None
+    sats: int | None = None
+    still_s: int | None = None
+    bus_mv: int | None = None
+    cur_ma: int | None = None
     code: int
     text: str
     received_at: float

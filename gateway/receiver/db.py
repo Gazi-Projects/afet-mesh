@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     last_seen REAL NOT NULL,
     last_rssi REAL,
     x INTEGER, y INTEGER, battery INTEGER, last_kind INTEGER,
+    lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER, fix_at REAL,
     msg_count INTEGER NOT NULL DEFAULT 0,
     hello_count INTEGER NOT NULL DEFAULT 0
 );
@@ -20,7 +21,7 @@ CREATE TABLE IF NOT EXISTS messages (
     received_at REAL NOT NULL,
     kind INTEGER NOT NULL,
     x INTEGER, y INTEGER, battery INTEGER, code INTEGER, text TEXT,
-    rssi REAL
+    rssi REAL, lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_messages_src ON messages(src);
 CREATE TABLE IF NOT EXISTS alarms (
@@ -65,7 +66,23 @@ class Database:
             if path != ":memory:":
                 self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.executescript(SCHEMA)
+            self._migrate()
             self.conn.commit()
+
+    # Eski veritabanlarına (Pi'deki gateway.db) yeni sütunları ekler. Veritabanı silinmez: güvenlik sayaçları orada.
+    NEW_COLUMNS = {
+        "nodes": [("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
+                  ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER"), ("fix_at", "REAL")],
+        "messages": [("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
+                     ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER")],
+    }
+
+    def _migrate(self):
+        for table, cols in self.NEW_COLUMNS.items():
+            have = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            for name, typ in cols:
+                if name not in have:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {typ}")
 
     def _all(self, sql, args=()):
         with self.lock:
@@ -87,9 +104,17 @@ class Database:
                               "hello_count=hello_count+? WHERE node_id=?",
                               (now, rssi, 1 if hello else 0, node_id))
             if report:
-                self.conn.execute("UPDATE nodes SET x=?, y=?, battery=?, last_kind=?, msg_count=msg_count+1 "
-                                  "WHERE node_id=?",
-                                  (report["x"], report["y"], report["battery"], report["kind"], node_id))
+                # Konum ve ölçümler yeni raporda yoksa (fix yok, sensör yok) son bilinen değer korunur.
+                has_fix = report.get("lat") is not None
+                self.conn.execute(
+                    "UPDATE nodes SET x=COALESCE(?, x), y=COALESCE(?, y), battery=COALESCE(?, battery), last_kind=?, "
+                    "lat=COALESCE(?, lat), lon=COALESCE(?, lon), sats=COALESCE(?, sats), "
+                    "fix_at=CASE WHEN ? THEN ? ELSE fix_at END, "
+                    "still_s=COALESCE(?, still_s), bus_mv=COALESCE(?, bus_mv), cur_ma=COALESCE(?, cur_ma), "
+                    "msg_count=msg_count+1 WHERE node_id=?",
+                    (report["x"], report["y"], report["battery"], report["kind"],
+                     report.get("lat"), report.get("lon"), report.get("sats"), 1 if has_fix else 0, now,
+                     report.get("still_s"), report.get("bus_mv"), report.get("cur_ma"), node_id))
             self.conn.commit()
 
     def nodes(self):
@@ -100,10 +125,11 @@ class Database:
         # Aynı uid ikinci kez gelirse eklenmez (çift kayıt önleme). Dönüş: yeni satır id'si veya None
         with self.lock:
             cur = self.conn.execute(
-                "INSERT OR IGNORE INTO messages(uid, src, counter, received_at, kind, x, y, battery, code, text, rssi) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO messages(uid, src, counter, received_at, kind, x, y, battery, code, text, rssi, "
+                "lat, lon, sats, still_s, bus_mv, cur_ma) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (uid, src, counter, now, report["kind"], report["x"], report["y"], report["battery"],
-                 report["code"], report["text"], rssi))
+                 report["code"], report["text"], rssi, report.get("lat"), report.get("lon"), report.get("sats"),
+                 report.get("still_s"), report.get("bus_mv"), report.get("cur_ma")))
             self.conn.commit()
             return cur.lastrowid if cur.rowcount else None
 

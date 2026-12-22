@@ -97,6 +97,7 @@ def main():
     parser = argparse.ArgumentParser(description="Afet mesh gateway (LoRa)")
     parser.add_argument("--db", default="gateway.db")
     parser.add_argument("--hear", help="yalnızca bu düğüm numaralarını duy (virgülle, örn. 3); çok sekmeli deney için")
+    parser.add_argument("--origin", help="gateway'in konumu: enlem,boylam (derece); panelde (0,0) noktası olur. Verilmezse ilk alınan GPS konumu")
     args = parser.parse_args()
     if not os.environ.get("MESH_AES_KEY"):
         raise SystemExit("MESH_AES_KEY tanımlı değil: düğümlerle ortak anahtar gerekir (.env)")
@@ -106,6 +107,9 @@ def main():
     radio.begin()
     radio.start_rx()
     gateway = Gateway(Database(args.db), load_key())
+    if args.origin:
+        lat, lon = (float(v) for v in args.origin.split(","))
+        gateway.set_origin(lat, lon)
     link = Link(radio, gateway, hear=[int(x) for x in args.hear.split(",")] if args.hear else None)
     print("Gateway dinliyor (Ctrl+C ile çıkış)")
     try:

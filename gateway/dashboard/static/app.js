@@ -33,6 +33,20 @@ map.fitBounds(bounds);
 L.marker([0, 0], {icon: L.divIcon({className: "", html: '<div style="width:14px;height:14px;background:' + css("--accent") + ';transform:rotate(45deg);margin:-7px 0 0 -7px"></div>', iconSize: [0, 0]})})
   .bindTooltip("Gateway", {permanent: true, direction: "right", className: "node-label"}).addTo(map);
 
+function gpsText(n) {
+  if (n.lat == null) return "";
+  return "<br>GPS: " + n.lat.toFixed(6) + ", " + n.lon.toFixed(6) + " (" + (n.sats ?? "?") + " uydu, " + ago(n.fix_at) + ")";
+}
+function stillText(n) {
+  if (n.still_s == null) return "";
+  const t = n.still_s < 60 ? n.still_s + " sn" : Math.round(n.still_s / 60) + " dk";
+  return "<br>hareketsiz: " + t;
+}
+function powerText(n) {
+  if (n.bus_mv == null) return "";
+  return "<br>güç: " + (n.bus_mv / 1000).toFixed(2) + " V, " + n.cur_ma + " mA";
+}
+
 function statusColor(s) { return css(s === "canli" ? "--ok" : s === "gecikmis" ? "--warn" : "--bad"); }
 
 function drawNodes() {
@@ -48,8 +62,9 @@ function drawNodes() {
       m.bindTooltip(tip, {permanent: true, direction: "top", className: "node-label", offset: [0, -6]});
       markers.set(n.node_id, m);
     } else { m.setStyle(style); }
-    m.bindPopup("<b>Düğüm " + n.node_id + "</b><br>durum: " + STATUS_TEXT[n.status] + "<br>pil: %" + n.battery +
-                "<br>konum: " + n.x + ", " + n.y + " m<br>son görülme: " + ago(n.last_seen));
+    m.bindPopup("<b>Düğüm " + n.node_id + "</b><br>durum: " + STATUS_TEXT[n.status] + "<br>pil: " + (n.battery == null ? "bilinmiyor" : "%" + n.battery) +
+                "<br>konum: " + n.x + ", " + n.y + " m" + gpsText(n) + stillText(n) + powerText(n) +
+                "<br>son görülme: " + ago(n.last_seen));
   }
 }
 
@@ -76,10 +91,10 @@ function renderHealth(h) {
 function renderNodes() {
   const tb = document.querySelector("#nodetable tbody");
   tb.innerHTML = nodes.map(n => {
-    const low = (n.battery ?? 100) < 25;
+    const low = n.battery != null && n.battery < 25;
     return "<tr><td>#" + n.node_id + "</td>" +
       '<td><span class="badge ' + n.status + '">' + STATUS_TEXT[n.status] + "</span></td>" +
-      '<td><span class="batt ' + (low ? "low" : "") + '"><i style="width:' + (n.battery ?? 0) + '%"></i></span>' + (n.battery ?? "-") + "%</td>" +
+      '<td><span class="batt ' + (low ? "low" : "") + '"><i style="width:' + (n.battery ?? 0) + '%"></i></span>' + (n.battery == null ? "-" : n.battery + "%") + "</td>" +
       "<td>" + (n.x ?? "-") + ", " + (n.y ?? "-") + "</td><td>" + ago(n.last_seen) + "</td><td>" + n.msg_count + "</td></tr>";
   }).join("");
   document.getElementById("nodecount").textContent = nodes.length + " düğüm";
