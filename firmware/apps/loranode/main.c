@@ -17,6 +17,7 @@
 #include "i2c.h"
 #include "ina219.h"
 #include "mpu6050.h"
+#include "gps_filter.h"
 #include "nmea.h"
 #include "uart.h"
 #endif
@@ -52,6 +53,7 @@
 #define TXQ_SLOTS 4
 #define HEALTH_EVERY 8u /* her 8. raporda bir sağlık raporu (RTT ve sayaçlar) */
 #define NEIGH_EVERY 4u /* her 4. raporda bir komşu raporu (görev çevrimi: ek yayın payı küçük kalır) */
+#define STILL_AVG_S 10u /* bu kadar sn hareketsizse GPS konumları ortalanır */
 #define IMU_PERIOD_MS 200u
 #define INA_PERIOD_MS 1000u
 #define SENSOR_MAX_FAILS 5 /* üst üste bu kadar okuma hatasında sensör kapalı sayılır */
@@ -108,6 +110,7 @@ static mpu6050_t mpu;
 static ina219_t ina;
 static nmea_t nmea;
 static gps_fix_t fix;
+static gpsf_t gpsf;
 static afet_motion_t motion;
 static ina219_sample_t ina_last;
 static int mpu_ok, ina_ok, mpu_fails, ina_fails;
@@ -116,6 +119,9 @@ static void sensors_init(uint32_t now)
 {
     uart_init_baud(9600, 0);
     nmea_init(&nmea);
+    gpsf_cfg_t gcfg;
+    gpsf_default_cfg(&gcfg);
+    gpsf_init(&gpsf, &gcfg);
     i2c_init();
     mpu_ok = mpu6050_init(&mpu, &mpu_hal, MPU6050_ADDR_AD0_LOW) == MPU6050_OK;
     ina_ok = ina219_init(&ina, &ina_hal, INA219_ADDR_DEFAULT) == INA219_OK;
@@ -130,7 +136,11 @@ static void sensors_poll(uint32_t now)
     static uint32_t next_imu, next_ina;
     int c;
     while ((c = uart_read_byte()) >= 0) {
-        nmea_feed(&nmea, (char)c, &fix);
+        if (nmea_feed(&nmea, (char)c, &fix) == NMEA_UPDATED) {
+            /* hareketsizken (IMU) konumlar ortalanır; IMU yoksa ortalama yapılmaz */
+            int still = mpu_ok && afet_motion_still_s(&motion, now) >= STILL_AVG_S;
+            gpsf_update(&gpsf, &fix, still, now);
+        }
     }
     if (mpu_ok && now >= next_imu) {
         next_imu = now + IMU_PERIOD_MS;
@@ -163,12 +173,12 @@ static size_t sensors_report(uint8_t *out, uint8_t code, uint32_t now)
 {
     afet_field_t f = {0};
     f.code = code;
-    if (fix.valid) {
+    if (gpsf_valid(&gpsf, now)) { /* ham fix değil, kalite ve sıçrama kapısından geçen süzülmüş konum */
         f.flags |= AFET_FIELD_FLAG_GPS;
-        f.lat_udeg = fix.lat_udeg;
-        f.lon_udeg = fix.lon_udeg;
-        f.sats = fix.sats;
-        f.hdop_x10 = fix.hdop_x10;
+        f.lat_udeg = gpsf.lat_udeg;
+        f.lon_udeg = gpsf.lon_udeg;
+        f.sats = gpsf.sats;
+        f.hdop_x10 = gpsf.hdop_x10;
     }
     if (mpu_ok) {
         f.flags |= AFET_FIELD_FLAG_IMU;
