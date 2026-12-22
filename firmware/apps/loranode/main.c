@@ -1,15 +1,28 @@
 #include <string.h>
 
 #include "board.h"
+#include "field_report.h"
 #include "flash_counter.h"
 #include "node.h"
 #include "spi.h"
 #include "stm32f407.h"
 #include "sx127x.h"
 
+/* Saha sensörleri (isteğe bağlı): -DUSE_SENSORS ve derlemede --gps --mpu --ina.
+ * GPS: USART2 (PA3 = RX <- modülün TX'i, 9600 baud). IMU ve INA219: I2C1 (PB6 = SCL, PB9 = SDA), 3,3 V.
+ * Sensör yoksa veya bozulursa düğüm yine çalışır; rapordaki bayraklar hangi sensörün çalıştığını gösterir. */
+#ifdef USE_SENSORS
+#include "i2c.h"
+#include "ina219.h"
+#include "mpu6050.h"
+#include "nmea.h"
+#include "uart.h"
+#endif
+
 /* Protokol düğümü gerçek LoRa üzerinde (433,175 MHz, SF7, 10 dBm).
  * Karşı taraf: Pi gateway (MESH_AES_KEY=000102030405060708090a0b0c0d0e0f venv/bin/python -m gateway.radio.run).
  * Derleme: python scripts/build_firmware.py loranode --lora [-DNODE_ID=n]     YAYIN YAPAR: anten takılı olmalı.
+ * Sensörlü derleme: ... loranode --lora --gps --mpu --ina -DUSE_SENSORS -DNODE_ID=n  (24 baytlık saha raporu yollar).
  * LED: yeşil yayın bitti, mavi paket alındı, turuncu yol var, kırmızı modül bulunamadı. */
 
 #ifndef NODE_ID
@@ -29,6 +42,9 @@
 #define SUMMARY_AT_MS 80000u
 #define HEALTH_PERIOD_MS 1000u
 #define TXQ_SLOTS 4
+#define IMU_PERIOD_MS 200u
+#define INA_PERIOD_MS 1000u
+#define SENSOR_MAX_FAILS 5 /* üst üste bu kadar okuma hatasında sensör kapalı sayılır */
 
 #define LOG_SIZE 2048
 volatile char log_buf[LOG_SIZE];
@@ -74,6 +90,88 @@ static void delay_ms(uint32_t ms)
     while (board_millis() - t0 < ms) {
     }
 }
+
+#ifdef USE_SENSORS
+static const mpu6050_hal_t mpu_hal = {i2c_hal_write, i2c_hal_read, 0};
+static const ina219_hal_t ina_hal = {i2c_hal_write16, i2c_hal_read16, 0};
+static mpu6050_t mpu;
+static ina219_t ina;
+static nmea_t nmea;
+static gps_fix_t fix;
+static afet_motion_t motion;
+static ina219_sample_t ina_last;
+static int mpu_ok, ina_ok, mpu_fails, ina_fails;
+
+static void sensors_init(uint32_t now)
+{
+    uart_init_baud(9600, 0);
+    nmea_init(&nmea);
+    i2c_init();
+    mpu_ok = mpu6050_init(&mpu, &mpu_hal, MPU6050_ADDR_AD0_LOW) == MPU6050_OK;
+    ina_ok = ina219_init(&ina, &ina_hal, INA219_ADDR_DEFAULT) == INA219_OK;
+    afet_motion_init(&motion, now);
+    log_s(mpu_ok ? "IMU hazır\n" : "IMU yok (0x68)\n");
+    log_s(ina_ok ? "INA219 hazır\n" : "INA219 yok (0x40)\n");
+}
+
+/* Ana döngüden sık çağrılır: GPS baytlarını işler, IMU ve INA219'u kendi periyoduyla okur. */
+static void sensors_poll(uint32_t now)
+{
+    static uint32_t next_imu, next_ina;
+    int c;
+    while ((c = uart_read_byte()) >= 0) {
+        nmea_feed(&nmea, (char)c, &fix);
+    }
+    if (mpu_ok && now >= next_imu) {
+        next_imu = now + IMU_PERIOD_MS;
+        mpu6050_sample_t s;
+        if (mpu6050_read(&mpu, &s) == MPU6050_OK) {
+            mpu_fails = 0;
+            int16_t acc[3] = {s.ax_mg, s.ay_mg, s.az_mg};
+            int32_t gyro[3] = {s.gx_mdps, s.gy_mdps, s.gz_mdps};
+            afet_motion_update(&motion, acc, gyro, now);
+        } else if (++mpu_fails >= SENSOR_MAX_FAILS) {
+            mpu_ok = 0;
+            log_s("IMU okunamıyor, kapatıldı\n");
+        }
+    }
+    if (ina_ok && now >= next_ina) {
+        next_ina = now + INA_PERIOD_MS;
+        ina219_sample_t s;
+        int r = ina219_read(&ina, &s);
+        if (r == INA219_OK) {
+            ina_fails = 0;
+            ina_last = s;
+        } else if (r == INA219_ERR_I2C && ++ina_fails >= SENSOR_MAX_FAILS) {
+            ina_ok = 0;
+            log_s("INA219 okunamıyor, kapatıldı\n");
+        }
+    }
+}
+
+static size_t sensors_report(uint8_t *out, uint8_t code, uint32_t now)
+{
+    afet_field_t f = {0};
+    f.code = code;
+    if (fix.valid) {
+        f.flags |= AFET_FIELD_FLAG_GPS;
+        f.lat_udeg = fix.lat_udeg;
+        f.lon_udeg = fix.lon_udeg;
+        f.sats = fix.sats;
+        f.hdop_x10 = fix.hdop_x10;
+    }
+    if (mpu_ok) {
+        f.flags |= AFET_FIELD_FLAG_IMU;
+        f.still_s = afet_motion_still_s(&motion, now);
+    }
+    if (ina_ok) {
+        f.flags |= AFET_FIELD_FLAG_INA;
+        f.bus_mv = (uint16_t)(ina_last.bus_mv < 0 ? 0 : ina_last.bus_mv > 65535 ? 65535 : ina_last.bus_mv);
+        f.cur_ma = (int16_t)(ina_last.current_ua / 1000);
+    }
+    return afet_field_pack(&f, out);
+}
+#endif
 
 static void hal_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t n)
 {
@@ -200,6 +298,9 @@ int main(void)
     ncfg.timeout_ms = 3 * HELLO_PERIOD_MS + 10000u; /* üç HELLO kaçarsa komşu düşer */
     ncfg.ack_timeout_ms = 2000;                     /* gateway ACK'ı görev çevrimi beklemesi yüzünden gecikebilir */
     afet_radio_if_t rif = {radio_tx, radio_busy, radio_rand, 0};
+#ifdef USE_SENSORS
+    sensors_init(board_millis());
+#endif
     afet_node_init(&node, NODE_ID, 0, &ncfg, &rif, KEY, flash_counter_load(), persist, 0, board_millis());
 
     uint32_t next_data = DATA_PERIOD_MS, sent_data = 0, rx_ok = 0, rx_crc = 0, rx_filtered = 0, green_until = 0, blue_until = 0;
@@ -255,6 +356,9 @@ int main(void)
             afet_node_tick(&node, now);
         }
         try_send(now);
+#ifdef USE_SENSORS
+        sensors_poll(now);
+#endif
 
         if (!had_route && node.routing.route.valid) {
             had_route = 1;
@@ -276,12 +380,24 @@ int main(void)
         if (now >= next_data) {
             next_data += DATA_PERIOD_MS;
             if (node.routing.route.valid) {
-                /* Rapor biçimi (gateway/receiver/report.py): tür, x, y, pil %, kod. Tür 1 = durum. */
+                /* Rapor biçimi (gateway/receiver/report.py). Sensörsüz: tür 1 (durum), 7 bayt.
+                 * Sensörlü: tür 4 (saha raporu, 24 bayt: konum, hareketsizlik, güç). */
+#ifdef USE_SENSORS
+                uint8_t payload[AFET_FIELD_BYTES];
+                size_t plen = sensors_report(payload, (uint8_t)sent_data, now);
+#else
                 uint8_t payload[7] = {1, 0, 0, 0, 0, 100, (uint8_t)sent_data};
-                if (afet_node_send_data(&node, payload, sizeof(payload), now)) {
+                size_t plen = sizeof(payload);
+#endif
+                if (afet_node_send_data(&node, payload, plen, now)) {
                     sent_data++;
                     log_s("veri yollandı #");
                     log_u(sent_data);
+#ifdef USE_SENSORS
+                    log_s(payload[23] & AFET_FIELD_FLAG_GPS ? " gps" : " gps-yok");
+                    log_s(payload[23] & AFET_FIELD_FLAG_IMU ? " imu" : " imu-yok");
+                    log_s(payload[23] & AFET_FIELD_FLAG_INA ? " ina" : " ina-yok");
+#endif
                     log_c('\n');
                 }
             }
