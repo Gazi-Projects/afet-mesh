@@ -20,6 +20,9 @@ HELP_BYTES = struct.calcsize(HELP_FORMAT)
 HELP_FLAG_POS = 1  # konum var
 HELP_FLAG_NODE_POS = 2  # konum telefondan değil, portalın bağlı olduğu düğümün GPS'inden (yaklaşık, Wi-Fi menzili kadar)
 HELP_CODES = {1: "güvendeyim", 2: "yardım lazım", 3: "yaralı var", 4: "enkaz altındayım", 5: "su/yiyecek lazım", 6: "diğer"}
+# Yalnızca düğümün kendi ekran/tuş arayüzünden gelir (PIN'li); portal ve web API'si bu kodları KABUL ETMEZ
+DEVICE_HELP_CODES = {7: "sessiz alarm", 8: "check-in", 9: "check-in kaçırıldı"}
+ALL_HELP_CODES = {**HELP_CODES, **DEVICE_HELP_CODES}
 HEALTH_FORMAT = ">BBIHHHHHHHHHHHHB"
 HEALTH_BYTES = struct.calcsize(HEALTH_FORMAT)
 HEALTH_FIELDS = ("uptime_s", "rtt_last_ms", "rtt_avg_ms", "rtt_max_ms", "rtt_samples", "tx", "acked", "retx",
@@ -55,7 +58,7 @@ def _decode_help(payload):
     if len(payload) < HELP_BYTES:
         raise ValueError("yardım mesajı çok kısa")
     _, code, people, flags, lat, lon = struct.unpack(HELP_FORMAT, payload[:HELP_BYTES])
-    if code not in HELP_CODES:
+    if code not in ALL_HELP_CODES:
         raise ValueError(f"bilinmeyen yardım kodu {code}")
     has_pos = bool(flags & HELP_FLAG_POS)
     if has_pos and not (-90_000_000 <= lat <= 90_000_000 and -180_000_000 <= lon <= 180_000_000):

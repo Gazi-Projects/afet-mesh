@@ -104,8 +104,9 @@ function renderNodes() {
 
 // ---------- mesaj ve alarm akışı ----------
 const KIND_CLASS = {"SOS": "sos", "durum": "durum", "sensör": "sensor", "yardım": "durum"};
-const HELP_CODES = {1: "güvendeyim", 2: "yardım lazım", 3: "yaralı var", 4: "enkaz altındayım", 5: "su/yiyecek lazım", 6: "diğer"};
-const HELP_URGENT = new Set([2, 3, 4]);
+const HELP_CODES = {1: "güvendeyim", 2: "yardım lazım", 3: "yaralı var", 4: "enkaz altındayım", 5: "su/yiyecek lazım", 6: "diğer",
+  7: "sessiz alarm", 8: "check-in", 9: "check-in kaçırıldı"};
+const HELP_URGENT = new Set([2, 3, 4, 7, 9]);
 const feed = document.getElementById("feed");
 function addMessage(m, prepend) {
   const li = document.createElement("li");

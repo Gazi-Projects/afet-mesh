@@ -39,6 +39,8 @@ Toplam en çok 36 bayt. Konum kaynağı:
 - Çalışmazsa STM32 kendi GPS konumunu (varsa) yazar ve bit1'i işaretler. Wi-Fi menzili (açık alanda yaklaşık 30-50 m) kadar belirsizlik vardır; panelde "yaklaşık konum" olarak gösterilir.
 - Düğümün GPS'i de yoksa konumsuz gider. Gateway düğümün son bilinen konumunu gösterir.
 
+Yalnız düğümün ekran/tuş arayüzünden gelen ek kodlar (portal ve web API'si bunları kabul etmez): **7 sessiz alarm** (zorlama PIN'i), **8 check-in**, **9 check-in kaçırıldı**. Ayrıntı: [guvenlik.md](guvenlik.md), kurulum: [kurulum/tft-tus-kurulum.md](kurulum/tft-tus-kurulum.md).
+
 ## 3. ESP8266 ile STM32 arasındaki UART sözleşmesi
 
 9600 baud, 8N1, satır sonu `\r\n`. STM32 tarafı `firmware/core/help_msg.c`, ESP8266 tarafı `firmware/esp8266/portal/portal.ino`. Biçim, GPS'te kullandığımız NMEA mantığına benzer: `$...*HH`, `HH` iki hane onaltılık XOR sağlama toplamıdır (aynı çözücü kullanılabilir).

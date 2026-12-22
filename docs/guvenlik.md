@@ -54,3 +54,21 @@ Kalan risk: anahtarı çalan bir saldırgan, meşru düğüm sessizken sayacı i
 - **Geç gelen mesajın kaydı:** Çok sekmeli ağda paketler sıra değiştirebilir. Geç kabul penceresinden giren paketin kaydı artık paketin kendi sayacıyla yapılır (`Receiver.accepted`). Önceden en yüksek sayaç kullanıldığı için bu mesaj, daha önce kaydedilmiş bir mesajla aynı kimliği alıp sessizce atılıyordu ve düğüm onu teslim edilmiş sanıyordu. Test: `gateway/tests/test_gec_gelen.py`.
 - **Rölelerde eşitleme:** Gateway'deki sayaç eşitleme (sessizlik 120 sn, art arda 3 tutarlı kare, en çok 9 sarma) C alıcısına da eklendi ve düğüm kodunda açık. Röle uzun süre kopuk kalsa da komşusunu geri alır; sessiz olmayan kaynağın sıçraması yine alarm üretir. Python ile C aynı davranır (`firmware/tests/test_c_core.py`).
 - Bilinen küçük fark: geçmiş tablosu 64 girişi aşınca Python simülasyonu geç kabul edilen kayıtları sınırsız tutar, C sınırlıdır. Gerçek davranış C'dir.
+
+## Cihaz PIN'i, zorlama PIN'i ve check-in
+
+Düğümün ekranı (TFT + tuş takımı) PIN ile kilitlenir. Kod: `firmware/core/pin.c`, `firmware/core/ui.c`.
+
+- **Saklama:** PIN düz metin tutulmaz. 4-8 haneli PIN, 16 baytlık rastgele tuzla birleştirilip 2048 turlu AES tabanlı (Davies-Meyer) bir özete çevrilir. Tuz donanım rastgele sayı üretecinden (PLL açıkken; yoksa çevrim sayacı ve çip kimliğinden) gelir. Kayıt 64 bayttır (sürüm, tur sayısı, tuz, iki özet, CRC-32) ve flash sektör 10'a eklenir.
+- **Deneme sınırı:** yanlış deneme sayısı doğrulamadan **önce** flash'a yazılır; kartın gücünü kesmek denemeyi geri almaz. 5 yanlıştan sonra bekleme 30 sn'den başlar, her yanlışta ikiye katlanır, en çok 64 dk. Bekleme sırasında doğru PIN de kabul edilmez. Yeniden açılışta bekleme baştan başlar.
+- **Zorlama (duress) PIN'i:** kurulumda ikinci bir PIN belirlenir. Bu PIN ile kilit açılır, ekran normal görünür, ama gateway'e tür 7 mesajı **kod 7 (sessiz alarm)** gider. O oturumdaki check-in de kod 7 taşır. Amaç, baskı altında PIN vermek zorunda kalan kişinin durumunu belli etmeden haber verebilmesidir.
+- **SOS PIN'siz:** yardım istemek kilide takılmamalı; `A` tuşu kilit ekranından da SOS menüsünü açar. Kilit yalnızca ayrıntılara ve check-in'e erişimi korur.
+- **Check-in:** isteğe bağlı sürede (`CHECKIN_PERIOD_S`) PIN ile check-in yapılmazsa **kod 9 (check-in kaçırıldı)** gider ("ölü adam anahtarı"). Normal check-in kod 8'dir.
+- **Ağ üzerinden challenge-response yapılmadı:** ağ katmanı zaten kimlik doğrulamalı (AES-CCM etiketi) ve tekrara karşı korumalı (sayaç). PIN cihazdan hiç çıkmaz; yalnızca ekrandaki yerel erişimi korur. Ağ üzerinden PIN sorgusu eklemek yeni saldırı yüzeyi (PIN deneme kanalı) açardı.
+- **Kod 7-9 yalnız cihazdan:** gateway bu kodları çözer ve panelde gösterir; ama Wi-Fi portalı ve web API'si yalnız kod 1-6'yı kabul eder. Böylece telefondan sessiz alarm veya check-in uydurulamaz.
+
+**Sınırlar (dürüst olmak için):**
+- 4-8 haneli PIN'in uzayı küçüktür (10^4 - 10^8). Flash okuma koruması (RDP) açık değilse kartın flash'ı dökülüp özet çevrimdışı denenebilir; 2048 tur bunu yavaşlatır ama engellemez. Bu bir kaba kuvvet engeli değil, günlük kurcalamaya karşı bir önlemdir.
+- Kart ele geçirilirse ve ağ anahtarı flash'ta açıksa PIN koruması anlamsızlaşır (yukarıdaki "tek ortak ağ anahtarı" sınırı).
+- Yardım mesajı kuyruğu dakikada 4 mesaj kabul eder; arka arkaya çok mesaj basılırsa sessiz alarm da reddedilebilir (ekranda durum 3).
+- Zorlama PIN'i yalnız ekranı yanıltır; saldırgan kartı ağdan koparsa alarm gitmez (yol yoksa kuyrukta bekler, 3 dk sonra başarısız sayılır).

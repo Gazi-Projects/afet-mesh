@@ -81,8 +81,8 @@ Amaç: sahte radyoyu gerçek radyoyla değiştirmek, ölçüm yapmak.
 | # | Adım | Ne yapılır / çıktı | Donanım |
 |---|------|--------------------|---------|
 | 29 | [~] GPS ve beacon | NMEA ayrıştırıcı ve `gpstest` yazıldı, bilgisayarda test edildi; kartta ve beacon bekliyor | ✅ GPS (lehim bekliyor) |
-| 30 | [ ] TFT radar ve tuş takımı | Göreli konum ekranı, menü, SOS türleri | 🛒 TFT, tuş takımı |
-| 31 | [ ] PIN, duress PIN, check-in | Tuzlu hash, deneme sınırı, challenge-response, sessiz alarm | 🛒 tuş takımı |
+| 30 | [~] TFT radar ve tuş takımı | Göreli konum ekranı, menü, SOS türleri; ILI9341 ve 4x4 tuş sürücüleri, arayüz (`firmware/core/ui.c`), radar hesabı yazıldı ve bilgisayarda test edildi; kartta deneme bekliyor (`docs/kurulum/tft-tus-kurulum.md`) | TFT ILI9341, 4x4 tuş (elde) |
+| 31 | [~] PIN, duress PIN, check-in | Tuzlu hash, kalıcı deneme sınırı, zorlama PIN'i ile sessiz alarm, check-in ve kaçırılan check-in (`firmware/core/pin.c`); ağ üzerinden challenge-response bilerek yapılmadı (gerekçe `docs/guvenlik.md`); kartta deneme bekliyor | tuş takımı (elde) |
 | 32 | [~] ESP8266 captive portal | Wi-Fi AP, hazır durum düğmeleri, UART ile STM32'ye iletim; STM32 tarafı (`firmware/core/help_msg.c`, USART3 PD8/PD9, `--esp`) ve ESP8266 taslağı yazıldı, protokol bilgisayarda test edildi; ESP8266 derleme ve kartta uçtan uca deneme bekliyor (`docs/kurulum/esp8266-kurulum.md`) | 🛒 ESP8266 (elde) |
 | 51 | [~] Yardım mesajı arayüzü | Tür 7 yardım mesajı (durum, kişi sayısı, konum, 24 B not), gateway çözücü ve veritabanı, panel akışı, `/yardim` portal prototipi, PWA kararı; tasarım `docs/mesaj-arayuzu.md`. ESP8266/STM32 tarafı adım 32 | ✅ |
 | 33 | [~] GPS'siz konum (donanım) | MPU-6050 sürücüsü ve I2C yazıldı, test edildi; kartta ve Kalman bağlama bekliyor | ✅ IMU (lehim bekliyor) |

@@ -2,6 +2,7 @@
 
 Kullanım (proje kökünden):  python scripts/build_firmware.py blink
   --core  protokol çekirdeğini ekler;  --lora  SX127x sürücüsünü (ve çekirdeği) ekler
+  --ui  TFT (ILI9341) ve tuş takımı sürücülerini (loranode -DUSE_UI ile);
   --gps  NMEA (GPS) ayrıştırıcısını;  --mpu  MPU-6050 sürücüsünü;  --ina  INA219 sürücüsünü ekler
 Çıktı: firmware/build/<uygulama>.elf, .bin, .map
 """
@@ -31,7 +32,7 @@ def main():
     use_core = "--core" in sys.argv or use_lora  # sx127x, çekirdekteki airtime hesabını kullanır
     defines = [a for a in sys.argv[2:] if a.startswith("-D")]
     app_dir = os.path.join(ROOT, "firmware", "apps", app)
-    sources = sorted(glob.glob(os.path.join(BOARD, "*.c"))) + sorted(glob.glob(os.path.join(app_dir, "*.c")))
+    sources = [b for b in sorted(glob.glob(os.path.join(BOARD, "*.c"))) if "--ui" in sys.argv or not b.endswith("ui_hw.c")] + sorted(glob.glob(os.path.join(app_dir, "*.c")))
     includes = [BOARD, app_dir]
     if use_core:
         core = os.path.join(ROOT, "firmware", "core")
@@ -41,7 +42,7 @@ def main():
         lora = os.path.join(ROOT, "firmware", "drivers", "sx127x")
         sources += sorted(glob.glob(os.path.join(lora, "*.c")))
         includes.append(lora)
-    for flag, folder in (("--gps", "gps"), ("--mpu", "mpu6050"), ("--ina", "ina219")):
+    for flag, folder in (("--gps", "gps"), ("--mpu", "mpu6050"), ("--ina", "ina219"), ("--ui", "ili9341"), ("--ui", "keypad")):
         if flag in sys.argv:
             drv = os.path.join(ROOT, "firmware", "drivers", folder)
             sources += sorted(glob.glob(os.path.join(drv, "*.c")))

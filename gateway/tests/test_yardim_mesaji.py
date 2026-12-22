@@ -87,3 +87,16 @@ def test_gateway_ag_uzerinden_gelen_yardim_mesaji():
     assert (m["kind"], m["code"], m["people"], m["node_pos"], m["text"]) == (7, 4, 2, 1, "enkaz")
     assert m["x"] is not None and m["y"] is not None  # konum panel düzlemine çevrildi
     assert db.pending_count() == 1  # uzak sunucuya iletilmek üzere kuyrukta
+
+
+def test_cihaz_kodlari_cozulur_ama_portal_kabul_etmez():
+    from gateway.dashboard.app import HELP_CODES as portal_codes
+    from gateway.receiver.report import DEVICE_HELP_CODES, decode_report, encode_help_report
+
+    for code in DEVICE_HELP_CODES:
+        r = decode_report(encode_help_report(code, 1, 39_900_000, 32_800_000, node_pos=True))
+        assert r["code"] == code and r["node_pos"]
+        assert code not in portal_codes  # web/portal üzerinden sessiz alarm veya check-in uydurulamaz
+    import pytest
+    with pytest.raises(ValueError):
+        decode_report(encode_help_report(10))

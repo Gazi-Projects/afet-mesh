@@ -66,6 +66,12 @@ def test_sf_options_scale_periods():
     assert dugum.parse_options(["--sf", "10"])[6] == 10
 
 
+def test_ui_option():
+    a = dugum.build_args(3, ui=True)
+    assert "--ui" in a and "-DUSE_UI" in a
+    assert "-DUSE_UI" not in dugum.build_args(3)
+
+
 def test_esp_option():
     assert "-DUSE_ESP" in dugum.build_args(3, esp=True)
     assert "-DUSE_ESP" not in dugum.build_args(3)

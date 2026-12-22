@@ -33,6 +33,16 @@
 #include "esp_uart.h"
 #endif
 
+/* TFT + tuş takımı arayüzü (isteğe bağlı): -DUSE_UI, derlemede --ui. Bağlantılar: docs/kurulum/tft-tus-kurulum.md.
+ * PIN, zorlama PIN'i, SOS menüsü, check-in ve radar ekranı. Arayüzden çıkan mesajlar ESP ile aynı yardım sırasına (tür 7) girer. */
+#ifdef USE_UI
+#include "ui.h"
+#include "ui_hw.h"
+#endif
+#if defined(USE_ESP) || defined(USE_UI)
+#define USE_HELP 1
+#endif
+
 /* Protokol düğümü gerçek LoRa üzerinde (433,175 MHz, SF7, 10 dBm).
  * Karşı taraf: Pi gateway (MESH_AES_KEY=000102030405060708090a0b0c0d0e0f venv/bin/python -m gateway.radio.run).
  * Derleme: python scripts/build_firmware.py loranode --lora [-DNODE_ID=n]     YAYIN YAPAR: anten takılı olmalı.
@@ -255,9 +265,15 @@ static afet_node_t node;
 static int radio_ok; /* modül yanıt veriyor mu; vermiyorsa yeniden kurulmaya çalışılır */
 static uint32_t rng = 2463534242u + 7919u * NODE_ID;
 
+#ifdef USE_HELP
+static afet_help_t help;
+
+/* Arayüz mesajlarının sıra numaraları bu aralıkta; ESP8266 numaralarından ayrı tutulur (sonuç doğru yere gitsin) */
+#define UI_SEQ_MIN 192u
+#endif
+
 #ifdef USE_ESP
 #define ESP_STAT_PERIOD_MS 5000u
-static afet_help_t help;
 static afet_help_line_t hline;
 static uint32_t esp_bad_lines;
 
@@ -272,6 +288,134 @@ static void esp_ack(uint8_t seq, uint8_t state)
     log_u(state);
     log_c('\n');
 }
+#endif
+
+#ifdef USE_UI
+#ifndef UI_AUTOLOCK_MS
+#define UI_AUTOLOCK_MS 60000u
+#endif
+#ifndef CHECKIN_PERIOD_S
+#define CHECKIN_PERIOD_S 0u /* 0: check-in süresi kapalı; örn. -DCHECKIN_PERIOD_S=1800 */
+#endif
+#ifndef RSSI_1M_X10
+#define RSSI_1M_X10 (-300) /* 1 m'deki RSSI (dBm x10); saha ölçümüyle kalibre edilir */
+#endif
+#ifndef PATHLOSS_N_X10
+#define PATHLOSS_N_X10 27 /* yol kaybı üssü x10 */
+#endif
+static afet_ui_t ui;
+static afet_pin_t pin_rec;
+static uint8_t ui_seq = UI_SEQ_MIN, ui_last_seq;
+static uint8_t ui_state_valid, ui_state;
+
+/* Arayüz eylemini ağ mesajına çevirir (kod 1-6 SOS menüsü, 7 sessiz alarm, 8 check-in, 9 check-in kaçırıldı) */
+static void ui_submit(uint8_t code, uint32_t now)
+{
+    afet_help_msg_t m;
+    memset(&m, 0, sizeof(m));
+    ui_seq = (uint8_t)(ui_seq == 255u ? UI_SEQ_MIN : ui_seq + 1u);
+    m.seq = ui_seq;
+    m.code = code;
+    m.people = 1;
+#ifdef USE_SENSORS
+    if (gpsf_valid(&gpsf, now)) {
+        m.has_pos = 1;
+        m.node_pos = 1;
+        m.lat_udeg = gpsf.lat_udeg;
+        m.lon_udeg = gpsf.lon_udeg;
+    }
+#endif
+    uint8_t payload[AFET_HELP_PAYLOAD_MAX];
+    size_t plen = afet_help_pack(&m, payload);
+    int st = afet_help_accept(&help, m.seq, payload, (uint8_t)plen, now);
+    ui_last_seq = m.seq;
+    ui_state_valid = 1;
+    ui_state = (uint8_t)st;
+    log_s("UI mesaj kod ");
+    log_u(code);
+    log_s(" durum ");
+    log_u((uint32_t)st);
+    log_c('\n');
+}
+
+static void ui_act(const afet_ui_action_t *a, uint32_t now)
+{
+    if (a->kind != AFET_UI_NONE) {
+        ui_submit(a->help_code, now);
+    }
+}
+
+static void ui_fill_status(uint32_t now)
+{
+    afet_ui_status_t st;
+    memset(&st, 0, sizeof(st));
+    st.node_id = NODE_ID;
+    st.route_ok = node.routing.route.valid;
+    st.next_hop = node.routing.route.next_hop;
+#ifdef USE_SENSORS
+    st.gps_valid = (uint8_t)gpsf_valid(&gpsf, now);
+    st.sats = gpsf.sats;
+    st.lat_udeg = gpsf.lat_udeg;
+    st.lon_udeg = gpsf.lon_udeg;
+#endif
+#if defined(GW_LAT_UDEG) && defined(GW_LON_UDEG)
+    st.has_gw_pos = 1;
+    st.gw_lat_udeg = GW_LAT_UDEG;
+    st.gw_lon_udeg = GW_LON_UDEG;
+#endif
+    for (int i = 0; i < AFET_MAX_NEIGH && st.neigh_n < 8; i++) {
+        if (node.neigh[i].used && now - node.neigh[i].last_seen_ms < node.cfg.timeout_ms) {
+            st.neigh_id[st.neigh_n] = node.neigh[i].id;
+            st.neigh_rssi[st.neigh_n] = (int8_t)node.neigh[i].rssi_avg;
+            st.neigh_n++;
+        }
+    }
+    st.help_valid = ui_state_valid;
+    st.help_state = ui_state;
+    afet_ui_set_status(&ui, &st);
+}
+
+static void ui_poll(uint32_t now)
+{
+    static uint32_t next_scan, next_status;
+    afet_ui_action_t a;
+    if (now >= next_scan) {
+        next_scan = now + 5u;
+        char k = ui_hw_key();
+        if (k && afet_ui_key(&ui, k, now, &a)) {
+            ui_act(&a, now);
+        }
+    }
+    if (now >= next_status) {
+        next_status = now + 500u;
+        ui_fill_status(now);
+    }
+    if (afet_ui_tick(&ui, now, &a)) {
+        ui_act(&a, now);
+    }
+}
+#endif
+
+#ifdef USE_HELP
+/* Yardım mesajının durumu değişti: arayüz mesajıysa ekrana, değilse ESP8266'ya bildirilir */
+static void help_notify(uint8_t seq, uint8_t state)
+{
+#ifdef USE_UI
+    if (seq >= UI_SEQ_MIN) {
+        if (seq == ui_last_seq) {
+            ui_state = state;
+            ui_state_valid = 1;
+        }
+        return;
+    }
+#endif
+#ifdef USE_ESP
+    esp_ack(seq, state);
+#else
+    (void)seq;
+    (void)state;
+#endif
+}
 
 /* Ağ katmanı kendi DATA'mızın sonucunu bildirir: ACK geldi (delivered) ya da vazgeçildi */
 static void on_result(void *ctx, uint16_t seq, int delivered)
@@ -279,10 +423,25 @@ static void on_result(void *ctx, uint16_t seq, int delivered)
     (void)ctx;
     uint8_t es, st;
     if (afet_help_on_result(&help, seq, delivered, &es, &st)) {
-        esp_ack(es, st);
+        help_notify(es, st);
     }
 }
 
+static void help_poll(uint32_t now)
+{
+    afet_help_slot_t *slot = afet_help_next_unsent(&help);
+    if (slot && node.routing.route.valid && afet_node_send_data(&node, slot->data, slot->len, now)) {
+        afet_help_mark_sent(slot, node.last_sent_seq);
+        help_notify(slot->esp_seq, AFET_HELP_SENT);
+    }
+    uint8_t es, st;
+    if (afet_help_tick(&help, now, &es, &st)) {
+        help_notify(es, st);
+    }
+}
+#endif
+
+#ifdef USE_ESP
 static void esp_handle_line(const char *line, uint32_t now)
 {
     afet_help_msg_t m;
@@ -317,15 +476,6 @@ static void esp_poll(uint32_t now)
         if (afet_help_line_feed(&hline, (char)c) == 1) {
             esp_handle_line(hline.buf, now);
         }
-    }
-    afet_help_slot_t *slot = afet_help_next_unsent(&help);
-    if (slot && node.routing.route.valid && afet_node_send_data(&node, slot->data, slot->len, now)) {
-        afet_help_mark_sent(slot, node.last_sent_seq);
-        esp_ack(slot->esp_seq, AFET_HELP_SENT);
-    }
-    uint8_t es, st;
-    if (afet_help_tick(&help, now, &es, &st)) {
-        esp_ack(es, st);
     }
     if (now >= next_stat) {
         next_stat = now + ESP_STAT_PERIOD_MS;
@@ -443,12 +593,23 @@ int main(void)
     sensors_init(board_millis());
 #endif
     afet_node_init(&node, NODE_ID, 0, &ncfg, &rif, KEY, flash_counter_load(), persist, 0, board_millis());
+#ifdef USE_HELP
+    afet_help_init(&help);
+    afet_node_set_on_result(&node, on_result, 0);
+#endif
 #ifdef USE_ESP
     esp_uart_init();
-    afet_help_init(&help);
     afet_help_line_init(&hline);
-    afet_node_set_on_result(&node, on_result, 0);
     log_s("ESP8266 portalı açık (USART3, 9600 baud)\n");
+#endif
+#ifdef USE_UI
+    ui_hw_init();
+    afet_pin_init(&pin_rec, ui_hw_pin_store(), board_millis());
+    afet_ui_cfg_t ucfg = {UI_AUTOLOCK_MS, CHECKIN_PERIOD_S, ui_hw_rand, 0, RSSI_1M_X10 / 10.0f, PATHLOSS_N_X10 / 10.0f};
+    afet_ui_init(&ui, ui_hw_gfx(), &ucfg, &pin_rec, board_millis());
+    log_s("TFT + tuş takımı açık (PIN ");
+    log_s(afet_pin_is_set(&pin_rec) ? "kayıtlı" : "ilk kurulum");
+    log_s(")\n");
 #endif
 
     uint32_t next_data = DATA_PERIOD_MS, sent_data = 0, rx_ok = 0, rx_crc = 0, rx_filtered = 0, green_until = 0, blue_until = 0;
@@ -514,8 +675,14 @@ int main(void)
 #ifdef USE_SENSORS
         sensors_poll(now);
 #endif
+#ifdef USE_HELP
+        help_poll(now);
+#endif
 #ifdef USE_ESP
         esp_poll(now);
+#endif
+#ifdef USE_UI
+        ui_poll(now);
 #endif
 
         if (!had_route && node.routing.route.valid) {
