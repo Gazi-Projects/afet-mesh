@@ -83,7 +83,7 @@ Amaç: sahte radyoyu gerçek radyoyla değiştirmek, ölçüm yapmak.
 | 29 | [~] GPS ve beacon | NMEA ayrıştırıcı ve `gpstest` yazıldı, bilgisayarda test edildi; kartta ve beacon bekliyor | ✅ GPS (lehim bekliyor) |
 | 30 | [ ] TFT radar ve tuş takımı | Göreli konum ekranı, menü, SOS türleri | 🛒 TFT, tuş takımı |
 | 31 | [ ] PIN, duress PIN, check-in | Tuzlu hash, deneme sınırı, challenge-response, sessiz alarm | 🛒 tuş takımı |
-| 32 | [ ] ESP8266 captive portal | Wi-Fi AP, hazır mesajlar, UART ile STM32'ye iletim | 🛒 ESP8266 |
+| 32 | [~] ESP8266 captive portal | Wi-Fi AP, hazır durum düğmeleri, UART ile STM32'ye iletim; STM32 tarafı (`firmware/core/help_msg.c`, USART3 PD8/PD9, `--esp`) ve ESP8266 taslağı yazıldı, protokol bilgisayarda test edildi; ESP8266 derleme ve kartta uçtan uca deneme bekliyor (`docs/kurulum/esp8266-kurulum.md`) | 🛒 ESP8266 (elde) |
 | 51 | [~] Yardım mesajı arayüzü | Tür 7 yardım mesajı (durum, kişi sayısı, konum, 24 B not), gateway çözücü ve veritabanı, panel akışı, `/yardim` portal prototipi, PWA kararı; tasarım `docs/mesaj-arayuzu.md`. ESP8266/STM32 tarafı adım 32 | ✅ |
 | 33 | [~] GPS'siz konum (donanım) | MPU-6050 sürücüsü ve I2C yazıldı, test edildi; kartta ve Kalman bağlama bekliyor | ✅ IMU (lehim bekliyor) |
 | 34 | [~] Enerji yönetimi | INA219 sürücüsü yazıldı, test edildi; kartta, uyku modları ve enerji modeli bekliyor | ✅ INA219 (lehim bekliyor) |

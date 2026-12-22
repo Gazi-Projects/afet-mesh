@@ -65,3 +65,25 @@ def test_portal_dogrulama_ve_sinir():
 def test_portal_kapaliyken_uc_nokta_yok():
     app = create_app(Database(":memory:"))
     assert TestClient(app).post("/api/yardim", json={"code": 2}).status_code in (404, 405)
+
+
+def test_gateway_ag_uzerinden_gelen_yardim_mesaji():
+    """Düğümden gelen şifreli tür 7 karesi: çözülür, kaydedilir, köprü kuyruğuna girer."""
+    from gateway.receiver.report import encode_help_report
+    from gateway.receiver.service import Gateway
+    from sim.packet import PacketType
+    from sim.security import PersistentCounter, Sender
+    from sim.wire import encode
+
+    key = bytes(range(16))  # yalnızca test anahtarı
+    t = [1000.0]
+    db = Database()
+    gw = Gateway(db, key, clock=lambda: t[0])
+    node = Sender(3, key, PersistentCounter({}, block=64))
+    gw.set_origin(39.9, 32.8)
+    raw = encode(node.seal(1, 1, PacketType.DATA, encode_help_report(4, 2, 39_900_500, 32_800_500, True, "enkaz")))
+    assert gw.on_frame(raw, rssi=-80)  # ACK gider
+    m = db.messages(1)[0]
+    assert (m["kind"], m["code"], m["people"], m["node_pos"], m["text"]) == (7, 4, 2, 1, "enkaz")
+    assert m["x"] is not None and m["y"] is not None  # konum panel düzlemine çevrildi
+    assert db.pending_count() == 1  # uzak sunucuya iletilmek üzere kuyrukta

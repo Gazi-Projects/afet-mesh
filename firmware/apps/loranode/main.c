@@ -4,6 +4,7 @@
 #include "field_report.h"
 #include "flash_counter.h"
 #include "health_report.h"
+#include "help_msg.h"
 #include "neigh_report.h"
 #include "node.h"
 #include "report_queue.h"
@@ -23,6 +24,13 @@
 #include "imu_calib.h"
 #include "nmea.h"
 #include "uart.h"
+#endif
+
+/* Wi-Fi portalı (isteğe bağlı): -DUSE_ESP. ESP8266 USART3'e bağlanır (PD8 = TX, PD9 = RX, 9600 baud, 3,3 V).
+ * Portaldan gelen yardım mesajı ($MSG satırı) ağ yükü tür 7'ye çevrilip gateway'e yollanır; durum $ACK ile bildirilir.
+ * Biçim: docs/mesaj-arayuzu.md. Sensörlü derlemede telefondan konum gelmezse düğümün GPS konumu kullanılır. */
+#ifdef USE_ESP
+#include "esp_uart.h"
 #endif
 
 /* Protokol düğümü gerçek LoRa üzerinde (433,175 MHz, SF7, 10 dBm).
@@ -218,6 +226,7 @@ static size_t sensors_report(uint8_t *out, uint8_t code, uint32_t now)
 }
 #endif
 
+
 static void hal_xfer(void *ctx, const uint8_t *tx, uint8_t *rx, size_t n)
 {
     (void)ctx;
@@ -245,6 +254,87 @@ static afet_rq_t rq;
 static afet_node_t node;
 static int radio_ok; /* modül yanıt veriyor mu; vermiyorsa yeniden kurulmaya çalışılır */
 static uint32_t rng = 2463534242u + 7919u * NODE_ID;
+
+#ifdef USE_ESP
+#define ESP_STAT_PERIOD_MS 5000u
+static afet_help_t help;
+static afet_help_line_t hline;
+static uint32_t esp_bad_lines;
+
+static void esp_ack(uint8_t seq, uint8_t state)
+{
+    char b[24];
+    size_t n = afet_help_ack(seq, state, b);
+    esp_uart_write((const uint8_t *)b, n);
+    log_s("ESP ack #");
+    log_u(seq);
+    log_s(" durum ");
+    log_u(state);
+    log_c('\n');
+}
+
+/* Ağ katmanı kendi DATA'mızın sonucunu bildirir: ACK geldi (delivered) ya da vazgeçildi */
+static void on_result(void *ctx, uint16_t seq, int delivered)
+{
+    (void)ctx;
+    uint8_t es, st;
+    if (afet_help_on_result(&help, seq, delivered, &es, &st)) {
+        esp_ack(es, st);
+    }
+}
+
+static void esp_handle_line(const char *line, uint32_t now)
+{
+    afet_help_msg_t m;
+    if (afet_help_parse(line, &m) != AFET_HELP_OK) {
+        esp_bad_lines++; /* sağlama toplamı veya alan hatası: yanıt verilmez, ESP8266 yeniden dener */
+        return;
+    }
+#ifdef USE_SENSORS
+    if (!m.has_pos && gpsf_valid(&gpsf, now)) { /* telefon konum vermediyse düğümün konumu (yaklaşık) */
+        m.has_pos = 1;
+        m.node_pos = 1;
+        m.lat_udeg = gpsf.lat_udeg;
+        m.lon_udeg = gpsf.lon_udeg;
+    }
+#endif
+    uint8_t payload[AFET_HELP_PAYLOAD_MAX];
+    size_t plen = afet_help_pack(&m, payload);
+    int st = afet_help_accept(&help, m.seq, payload, (uint8_t)plen, now);
+    log_s("ESP mesaj #");
+    log_u(m.seq);
+    log_s(" kod ");
+    log_u(m.code);
+    log_c('\n');
+    esp_ack(m.seq, (uint8_t)st);
+}
+
+static void esp_poll(uint32_t now)
+{
+    static uint32_t next_stat;
+    int c;
+    while ((c = esp_uart_read_byte()) >= 0) {
+        if (afet_help_line_feed(&hline, (char)c) == 1) {
+            esp_handle_line(hline.buf, now);
+        }
+    }
+    afet_help_slot_t *slot = afet_help_next_unsent(&help);
+    if (slot && node.routing.route.valid && afet_node_send_data(&node, slot->data, slot->len, now)) {
+        afet_help_mark_sent(slot, node.last_sent_seq);
+        esp_ack(slot->esp_seq, AFET_HELP_SENT);
+    }
+    uint8_t es, st;
+    if (afet_help_tick(&help, now, &es, &st)) {
+        esp_ack(es, st);
+    }
+    if (now >= next_stat) {
+        next_stat = now + ESP_STAT_PERIOD_MS;
+        char b[24];
+        size_t n = afet_help_stat(node.routing.route.valid, afet_help_pending(&help), b);
+        esp_uart_write((const uint8_t *)b, n);
+    }
+}
+#endif
 
 /* Düğüm yayın istediğinde radyo meşgul olabilir: kareyi küçük bir kuyruğa koyarız, ana döngü sırası gelince yollar. */
 static struct {
@@ -353,6 +443,13 @@ int main(void)
     sensors_init(board_millis());
 #endif
     afet_node_init(&node, NODE_ID, 0, &ncfg, &rif, KEY, flash_counter_load(), persist, 0, board_millis());
+#ifdef USE_ESP
+    esp_uart_init();
+    afet_help_init(&help);
+    afet_help_line_init(&hline);
+    afet_node_set_on_result(&node, on_result, 0);
+    log_s("ESP8266 portalı açık (USART3, 9600 baud)\n");
+#endif
 
     uint32_t next_data = DATA_PERIOD_MS, sent_data = 0, rx_ok = 0, rx_crc = 0, rx_filtered = 0, green_until = 0, blue_until = 0;
     uint32_t last_acked = 0, report_no = 0, next_drain = 0;
@@ -416,6 +513,9 @@ int main(void)
         try_send(now);
 #ifdef USE_SENSORS
         sensors_poll(now);
+#endif
+#ifdef USE_ESP
+        esp_poll(now);
 #endif
 
         if (!had_route && node.routing.route.valid) {

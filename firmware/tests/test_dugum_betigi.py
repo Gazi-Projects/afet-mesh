@@ -64,3 +64,8 @@ def test_sf_options_scale_periods():
         dugum.build_args(2, sf=13)
     assert "-DLORA_SF=7" not in dugum.build_args(2)  # SF7 mevcut davranış: ek bayrak yok
     assert dugum.parse_options(["--sf", "10"])[6] == 10
+
+
+def test_esp_option():
+    assert "-DUSE_ESP" in dugum.build_args(3, esp=True)
+    assert "-DUSE_ESP" not in dugum.build_args(3)

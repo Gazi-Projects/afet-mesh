@@ -48,6 +48,12 @@ void afet_node_set_deliver(afet_node_t *n, afet_deliver_fn fn, void *ctx)
     n->deliver_ctx = ctx;
 }
 
+void afet_node_set_on_result(afet_node_t *n, afet_result_fn fn, void *ctx)
+{
+    n->on_result = fn;
+    n->on_result_ctx = ctx;
+}
+
 void afet_node_kill(afet_node_t *n)
 {
     n->alive = 0;
@@ -208,6 +214,7 @@ int afet_node_send_data(afet_node_t *n, const uint8_t *payload, size_t len, uint
     if (rl <= 0) {
         return 0;
     }
+    n->last_sent_seq = p.seq;
     send_tracked(n, n->id, p.seq, raw, (uint8_t)rl, now_ms);
     return 1;
 }
@@ -319,6 +326,9 @@ static void handle_ack(afet_node_t *n, afet_packet_t *p, uint32_t now_ms)
                 }
                 s->rtt_samples++;
             }
+            if (e->origin == n->id && n->on_result) {
+                n->on_result(n->on_result_ctx, e->seq, 1);
+            }
             e->used = 0;
             n->stats.acked++;
         }
@@ -379,6 +389,9 @@ static void pending_timeout(afet_node_t *n, afet_pending_t *e, uint32_t now_ms)
 {
     if (e->tries >= n->cfg.max_retry) {
         uint8_t neighbor = e->frame[OFF_NEXT_HOP];
+        if (e->origin == n->id && n->on_result) {
+            n->on_result(n->on_result_ctx, e->seq, 0);
+        }
         e->used = 0;
         n->stats.drop_retry++;
         if (n->cfg.fast_detect) {
@@ -387,6 +400,9 @@ static void pending_timeout(afet_node_t *n, afet_pending_t *e, uint32_t now_ms)
         return;
     }
     if (!n->routing.route.valid) {
+        if (e->origin == n->id && n->on_result) {
+            n->on_result(n->on_result_ctx, e->seq, 0);
+        }
         e->used = 0;
         n->stats.drop_no_route++;
         return;

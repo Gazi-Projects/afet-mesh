@@ -24,6 +24,8 @@ class Message(BaseModel):
     bus_mv: int | None = None
     cur_ma: int | None = None
     links: list[dict] | None = None
+    people: int | None = None
+    node_pos: bool | None = None
     code: int
     text: str
     received_at: float

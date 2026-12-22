@@ -9,6 +9,7 @@
 | [protokol.md](protokol.md) | Paket biçimi, HELLO, yönlendirme, ACK, kablo biçimi, uygulama yükü |
 | [guvenlik.md](guvenlik.md) | Tehdit modeli, AES-CCM, sayaç, replay ve klon tespiti |
 | [kurulum/pi-kurulum.md](kurulum/pi-kurulum.md) | Raspberry Pi gateway kurulumu |
+| [kurulum/esp8266-kurulum.md](kurulum/esp8266-kurulum.md) | ESP8266 Wi-Fi portalı: bağlantı, yükleme, deneme |
 | [olcumler/veri/](olcumler/veri/) | Deney sonuçları (CSV) |
 | [olcumler/grafikler/](olcumler/grafikler/) | Grafikler ve panel ekran görüntüsü |
 | [proje-raporu/](proje-raporu/) | Proje raporu (PDF) |

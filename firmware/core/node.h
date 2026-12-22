@@ -22,6 +22,9 @@ typedef struct {
 typedef void (*afet_deliver_fn)(void *ctx, uint8_t src, const uint8_t *payload, size_t len, uint32_t counter,
                                 uint32_t now_ms);
 
+/* Kendi gönderdiğimiz DATA'nın sonucu: delivered = 1 ACK geldi, 0 yeniden denemeler bitti veya yol kalmadı */
+typedef void (*afet_result_fn)(void *ctx, uint16_t seq, int delivered);
+
 typedef struct {
     uint8_t gateway_id;
     uint32_t hello_period_ms, timeout_ms, ack_timeout_ms;
@@ -71,6 +74,9 @@ typedef struct {
     afet_radio_if_t radio;
     afet_deliver_fn deliver;
     void *deliver_ctx;
+    afet_result_fn on_result;
+    void *on_result_ctx;
+    uint16_t last_sent_seq; /* afet_node_send_data'nın son kullandığı sıra numarası */
     afet_sender_t sender;
     afet_receiver_t receiver;
     afet_routing_t routing;
@@ -89,6 +95,7 @@ void afet_node_init(afet_node_t *n, uint8_t id, uint8_t is_gateway, const afet_n
                     const afet_radio_if_t *radio, const uint8_t key[16], uint32_t stored_counter,
                     afet_persist_fn persist, void *persist_ctx, uint32_t now_ms);
 void afet_node_set_deliver(afet_node_t *n, afet_deliver_fn fn, void *ctx);
+void afet_node_set_on_result(afet_node_t *n, afet_result_fn fn, void *ctx);
 /* Radyo SNR'ı biliyorsa, afet_node_on_rx'ten hemen önce çağrılır; yalnızca o çağrı için geçerlidir. */
 void afet_node_set_rx_snr(afet_node_t *n, float snr_db);
 void afet_node_on_rx(afet_node_t *n, const uint8_t *raw, size_t len, float rssi_dbm, uint32_t now_ms);

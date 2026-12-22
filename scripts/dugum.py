@@ -8,6 +8,7 @@ Kullanım (proje kökünden):
   python scripts/dugum.py yukle 2 --sn <seri no> --sensor     # derle + yükle (+ --log: 90 sn sonra çıktıyı oku)
   python scripts/dugum.py yap 2 --sensor --periyot 15  # menzil testi: rapor 15 sn'de bir (en az 15, görev çevrimi)
   python scripts/dugum.py yap 2 --sensor --sf 9         # SF9: menzil artar, periyotlar yayın süresine göre otomatik uzar
+  python scripts/dugum.py yap 2 --sensor --esp         # + ESP8266 Wi-Fi portalı (USART3: PD8 TX, PD9 RX)
   python scripts/dugum.py liste                       # bu bilgisayardan hangi karta ne yüklendi
   python scripts/dugum.py kartlar                     # bağlı ST-LINK seri numaraları
 
@@ -63,12 +64,14 @@ def check_node_id(node):
 
 
 
-def build_args(node, sensor=False, hear=None, period_s=None, sf=7):
+def build_args(node, sensor=False, hear=None, period_s=None, sf=7, esp=False):
     """build_firmware.py'ye verilecek argümanlar. hear: duyulacak kimlikler listesi veya None (süzgeç yok)."""
     check_node_id(node)
     args = ["loranode", "--lora", f"-DNODE_ID={node}"]
     if sensor:
         args += ["--gps", "--mpu", "--ina", "-DUSE_SENSORS"]
+    if esp:
+        args.append("-DUSE_ESP")  # ESP8266 Wi-Fi portalı (USART3: PD8 TX, PD9 RX)
     if hear is not None:
         args.append(f"-DHEAR_MASK={mask_of(hear)}u")
     if not 7 <= sf <= 12:
@@ -110,12 +113,12 @@ def run(cmd):
     return r.stdout
 
 
-def build(node, sensor, hear, period=None, sf=7):
-    run([os.path.join("scripts", "build_firmware.py"), *build_args(node, sensor, hear, period, sf)])
+def build(node, sensor, hear, period=None, sf=7, esp=False):
+    run([os.path.join("scripts", "build_firmware.py"), *build_args(node, sensor, hear, period, sf, esp)])
     for ext in ("bin", "elf"):
         shutil.copyfile(os.path.join(BUILD, f"loranode.{ext}"), os.path.join(BUILD, f"dugum-{node}.{ext}"))
     mask = "yok" if hear is None else ",".join(map(str, hear))
-    print(f"derlendi: dugum-{node}.bin  (kimlik {node}, duyduğu: {mask}, sensör: {'var' if sensor else 'yok'}, SF{sf})")
+    print(f"derlendi: dugum-{node}.bin  (kimlik {node}, duyduğu: {mask}, sensör: {'var' if sensor else 'yok'}, portal: {'var' if esp else 'yok'}, SF{sf})")
 
 
 def remember(sn, node, sensor, hear, sf=7):
@@ -149,7 +152,7 @@ def main():
         if chain is not None:
             hear = chain_hears(chain, node)
             print(f"zincir {chain}: gateway'i şu seçenekle başlatın: --hear {','.join(map(str, chain_hears(chain, GATEWAY_ID)))}")
-        build(node, sensor, hear, period, sf)
+        build(node, sensor, hear, period, sf, "--esp" in argv)
         if sf != 7:
             print(f"SF{sf}: gateway'i de --sf {sf} ile başlatın; SF farklıysa düğümler birbirini duymaz")
     except ValueError as e:

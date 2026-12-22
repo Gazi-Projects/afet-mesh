@@ -153,7 +153,7 @@ class Gateway:
                 self.db.enqueue(uid, {"uid": uid, "src": pkt.src, "counter": counter, "kind": KIND_NAMES[report["kind"]],
                                       "x": report["x"], "y": report["y"], "battery": report["battery"],
                                       "code": report["code"], "text": report["text"], "received_at": now,
-                                      **{k: report.get(k) for k in ("lat", "lon", "sats", "still_s", "bus_mv", "cur_ma", "links")}}, now)
+                                      **{k: report.get(k) for k in ("lat", "lon", "sats", "still_s", "bus_mv", "cur_ma", "links", "people", "node_pos")}}, now)
             out.append(self._ack(pkt))
         elif status == "dup":
             out.append(self._ack(pkt))
