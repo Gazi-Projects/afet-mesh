@@ -4,6 +4,7 @@
 |---|---|
 | [yol-haritasi.md](yol-haritasi.md) | 38 adımlık plan ve ilerleme durumu |
 | [sonuclar.md](sonuclar.md) | Fazlara göre yapılanlar, çalıştırma komutları ve ölçüm sonuçları |
+| [saha-testi.md](saha-testi.md) | Açık alan test kılavuzu: kontrol listesi, prosedür, ölçüm tablosu |
 | [protokol.md](protokol.md) | Paket biçimi, HELLO, yönlendirme, ACK, kablo biçimi, uygulama yükü |
 | [guvenlik.md](guvenlik.md) | Tehdit modeli, AES-CCM, sayaç, replay ve klon tespiti |
 | [kurulum/pi-kurulum.md](kurulum/pi-kurulum.md) | Raspberry Pi gateway kurulumu |
