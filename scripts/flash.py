@@ -7,6 +7,7 @@ Kullanım (proje kökünden):
   python scripts/flash.py --restore YEDEK.bin   # özgün yazılımı (yedekten) geri yükler
   python scripts/flash.py --list                # bağlı kartları (ST-LINK seri numaraları) listeler
   --sn <seri no>  birden çok kart bağlıyken hangi karta işlem yapılacağını seçer
+  --sifirlama-yok  logu kartı sıfırlamadan oku (çalışmaya devam eden program için)
   --wait <sn>     yüklemeden sonra loga bakmadan önce beklenecek süre (varsayılan 3)
 Not: Yazmadan önce kartın yedeği alınmış olmalıdır."""
 import glob
@@ -73,11 +74,26 @@ def mem_bytes(mem, addr, size):
         sys.exit("okuma eksik (adres 0x%08X)" % addr)
 
 
-def read_log(app, size=2048, end_marker="<BITTI>"):
-    """Bağlanmak kartı yeniden başlatır; program tamamlanana kadar aynı oturumda önce bekletici bir flash okuması
+def read_log(app, size=2048, end_marker="<BITTI>", no_reset=False):
+    """Normal bağlanma kartı yeniden başlatır; program tamamlanana kadar aynı oturumda önce bekletici bir flash okuması
     yapılır. Bitiş işareti görünmezse bekletme büyütülerek yeniden denenir."""
     sym = symbols(app)
     text = ""
+    # Önce kartı sıfırlamadan bağlan (HOTPLUG): çekirdek durdurulur, RAM okunur, sonra çalıştırılır.
+    # Program zaten bitip bekleme (wfi) durumundaysa log bu yolla bozulmadan okunur.
+    code, out = cli("-c", "port=SWD", "mode=HOTPLUG", "-halt", "-r8", hex(sym["log_head"]), "4",
+                    "-r8", hex(sym["log_buf"]), str(size), "-run")
+    try:
+        mem = parse_mem(out)
+        head = int.from_bytes(mem_bytes(mem, sym["log_head"], 4), "little")
+        buf = mem_bytes(mem, sym["log_buf"], size)
+        n = min(head, size)
+        raw = buf[:n] if head <= size else buf[head % size:] + buf[: head % size]
+        hot = raw.decode("utf-8", errors="replace")
+        if end_marker in hot or no_reset:
+            return hot  # no_reset: bitmeyen programlar (loranode) için, kartı hiç sıfırlamadan o anki log
+    except SystemExit:
+        pass
     for repeats in (0, 1, 3, 6, 12, 24, 48):
         delay = ["-r8", "0x08000000", "32768"] * repeats  # 0: bekletme yok (program zaten bitmişse)
         code, out = cli("-c", "port=SWD", *delay,
@@ -119,7 +135,7 @@ def main():
         flash(os.path.join(BUILD, app + ".bin"))
     if "--log" in args or "--log-only" in args:
         time.sleep(wait)
-        print(read_log(app))
+        print(read_log(app, no_reset="--sifirlama-yok" in args))
 
 
 if __name__ == "__main__":
