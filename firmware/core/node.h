@@ -54,7 +54,10 @@ typedef struct {
 
 typedef struct {
     uint8_t used, id;
-    float rssi;
+    float rssi;     /* son HELLO'nun RSSI'ı */
+    float rssi_avg; /* üstel ortalama (alfa 0,25): tek örnekteki dalgalanmayı bastırır */
+    float snr;      /* SNR ortalaması (dB); has_snr = 1 ise geçerli */
+    uint8_t has_snr;
     uint32_t last_seen_ms;
 } afet_neigh_t;
 
@@ -73,6 +76,8 @@ typedef struct {
     uint32_t next_hello_ms;
     uint16_t gw_seq;
     afet_stats_t stats;
+    float rx_snr;       /* uygulamanın bir sonraki afet_node_on_rx için verdiği SNR (isteğe bağlı) */
+    uint8_t rx_snr_valid;
 } afet_node_t;
 
 void afet_node_default_cfg(afet_node_cfg_t *cfg);
@@ -80,6 +85,8 @@ void afet_node_init(afet_node_t *n, uint8_t id, uint8_t is_gateway, const afet_n
                     const afet_radio_if_t *radio, const uint8_t key[16], uint32_t stored_counter,
                     afet_persist_fn persist, void *persist_ctx, uint32_t now_ms);
 void afet_node_set_deliver(afet_node_t *n, afet_deliver_fn fn, void *ctx);
+/* Radyo SNR'ı biliyorsa, afet_node_on_rx'ten hemen önce çağrılır; yalnızca o çağrı için geçerlidir. */
+void afet_node_set_rx_snr(afet_node_t *n, float snr_db);
 void afet_node_on_rx(afet_node_t *n, const uint8_t *raw, size_t len, float rssi_dbm, uint32_t now_ms);
 void afet_node_tick(afet_node_t *n, uint32_t now_ms);
 int afet_node_send_data(afet_node_t *n, const uint8_t *payload, size_t len, uint32_t now_ms);

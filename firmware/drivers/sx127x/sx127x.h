@@ -43,6 +43,7 @@ typedef struct {
     sx127x_hal_t hal;
     sx127x_cfg_t cfg;
     uint8_t tx_busy;
+    float last_snr_db; /* son alınan paketin SNR'ı (sx127x_poll günceller) */
 } sx127x_t;
 
 void sx127x_default_cfg(sx127x_cfg_t *cfg);

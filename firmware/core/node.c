@@ -212,7 +212,7 @@ int afet_node_send_data(afet_node_t *n, const uint8_t *payload, size_t len, uint
 
 /* ---------------- alım ---------------- */
 
-static void handle_hello(afet_node_t *n, afet_packet_t *p, float rssi, uint32_t now_ms)
+static void handle_hello(afet_node_t *n, afet_packet_t *p, float rssi, float snr, int has_snr, uint32_t now_ms)
 {
     uint8_t alarm = 0;
     afet_sec_status_t st = afet_receiver_open(&n->receiver, p, now_ms, &alarm, NULL);
@@ -234,10 +234,17 @@ static void handle_hello(afet_node_t *n, afet_packet_t *p, float rssi, uint32_t 
         }
     }
     if (slot >= 0) {
-        n->neigh[slot].used = 1;
-        n->neigh[slot].id = p->src;
-        n->neigh[slot].rssi = rssi;
-        n->neigh[slot].last_seen_ms = now_ms;
+        afet_neigh_t *e = &n->neigh[slot];
+        int fresh = !e->used;
+        e->used = 1;
+        e->id = p->src;
+        e->rssi = rssi;
+        e->rssi_avg = fresh ? rssi : e->rssi_avg + 0.25f * (rssi - e->rssi_avg);
+        if (has_snr) {
+            e->snr = (fresh || !e->has_snr) ? snr : e->snr + 0.25f * (snr - e->snr);
+            e->has_snr = 1;
+        }
+        e->last_seen_ms = now_ms;
     }
     if (!n->is_gateway && p->payload_len == 4) {
         uint16_t gw_seq = (uint16_t)(((uint16_t)p->payload[0] << 8) | p->payload[1]);
@@ -317,8 +324,17 @@ static void handle_rerr(afet_node_t *n, afet_packet_t *p, uint32_t now_ms)
     }
 }
 
+void afet_node_set_rx_snr(afet_node_t *n, float snr_db)
+{
+    n->rx_snr = snr_db;
+    n->rx_snr_valid = 1;
+}
+
 void afet_node_on_rx(afet_node_t *n, const uint8_t *raw, size_t len, float rssi_dbm, uint32_t now_ms)
 {
+    const float snr = n->rx_snr;
+    const int has_snr = n->rx_snr_valid;
+    n->rx_snr_valid = 0; /* ipucu yalnızca bu karede geçerli */
     afet_packet_t p;
     if (!n->alive || len > AFET_MAX_FRAME || afet_wire_decode(raw, len, &p) != 0) {
         return;
@@ -329,7 +345,7 @@ void afet_node_on_rx(afet_node_t *n, const uint8_t *raw, size_t len, float rssi_
     }
     switch (p.ptype) {
     case AFET_HELLO:
-        handle_hello(n, &p, rssi_dbm, now_ms);
+        handle_hello(n, &p, rssi_dbm, snr, has_snr, now_ms);
         break;
     case AFET_DATA:
         handle_data(n, &p, raw, len, now_ms);

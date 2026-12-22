@@ -60,6 +60,11 @@ def create_app(db, clock=time.time, mock=None):
             out.append({**n, "age": age, "status": node_status(age), "kind_name": KIND_NAMES.get(n["last_kind"])})
         return out
 
+    @app.get("/api/links")
+    def api_links():
+        """Düğümler arası son RSSI/SNR ölçümleri (komşu raporlarından)."""
+        return db.links_latest()
+
     @app.get("/api/messages")
     def api_messages(limit: int = 50, after_id: int = 0):
         limit = max(1, min(limit, 500))

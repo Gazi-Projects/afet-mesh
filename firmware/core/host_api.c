@@ -31,3 +31,10 @@ void afet_routing_get(const afet_routing_t *t, uint8_t *valid, uint8_t *next_hop
     *gw_seq = t->route.gw_seq;
     *switches = t->switches;
 }
+
+#include "neigh_report.h"
+
+size_t afet_node_neigh_pack(const afet_node_t *n, uint32_t now_ms, uint8_t code, uint8_t *out)
+{
+    return afet_neigh_pack(n->neigh, AFET_MAX_NEIGH, now_ms, n->cfg.timeout_ms, code, out);
+}

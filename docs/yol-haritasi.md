@@ -91,6 +91,28 @@ Amaç: sahte radyoyu gerçek radyoyla değiştirmek, ölçüm yapmak.
 
 ---
 
+## Faz 4b — Doğruluk ve sağlamlık (testlerde yüksek doğruluk için)
+Amaç: ölçümleri güvenilir yapmak ve ağı sahada daha dayanıklı kılmak. Proje amacı değişmez; bunlar ölçüm kalitesi ve dayanıklılık iyileştirmeleridir. Her madde ölçümle doğrulanır, doğrulanmadan başarı iddia edilmez.
+
+| # | Adım | Ne yapılır / çıktı | Durum |
+|---|------|--------------------|-------|
+| 39 | [~] Komşu RSSI/SNR raporu | Düğüm her komşu için RSSI/SNR üstel ortalaması tutar, her 4. raporda en güçlü 4 komşuyu rapor türü 5 ile yollar; gateway `link_samples` tablosuna yazar (`/api/links`). Bilgisayarda test edildi, kartta bekliyor | ✅ |
+| 40 | [ ] Gecikme (RTT) ölçümü | Düğüm DATA gönderiminden ACK'e geçen süreyi ölçüp rapora koyar | ✅ |
+| 41 | [ ] Düğüm sağlık sayaçları | Gönderilen, yeniden gönderilen, düşen kare, CRC hatası, süzülen sayısı rapora girer; bağlantı bazlı PDR hesaplanır | ✅ |
+| 42 | [ ] GPS süzme | HDOP > 2,5 veya uydu < 5 ise konum kabul edilmez; sabit durakta örnek ortalaması | ✅ |
+| 43 | [ ] Gateway'de SNR kaydı | Gateway doğrudan aldığı raporların SNR'ını da veritabanına yazar | ✅ |
+| 44 | [ ] SF seçeneği | SF7/SF9/SF10 derleme bayrağı ve gateway `--sf`; menzil ve gecikme karşılaştırması | ✅ |
+| 45 | [ ] IMU kalibrasyonu | Hareketsizken jiroskop ofseti otomatik çıkarılır; ivme ölçeği ayarı | ✅ |
+| 46 | [ ] Simülasyon kalibrasyonu | Sahada ölçülen yol kaybı üssü ve 1 m kaybı simülasyona girilir; simülasyon–gerçek karşılaştırması | sahadan sonra |
+| 47 | [ ] Tekrarlı ölçüm protokolü | Her ölçüm en az 3 tekrar, ortalama ve aralık raporlanır | sahada |
+| 48 | [ ] Store-and-forward | Yol yokken raporlar kuyruğa alınır, yol gelince sırayla yollanır | ✅ |
+| 49 | [ ] Bağımsız watchdog (IWDG) | Program takılırsa düğüm kendini sıfırlar | ✅ |
+| 50 | [ ] Pi servisi | Gateway systemd servisi (otomatik başlatma); saat sapması için RTC isteğe bağlı | ✅ |
+
+**Karar:** manyetometre (pusula) alınmayacak; GPS'siz konumda yön için yalnızca jiroskop kullanılır ve sınır olarak raporlanır (RSSI ile Kalman bunu bastırır).
+
+---
+
 ## Faz 5 — Final (Hafta 12–13)
 
 | # | Adım | Ne yapılır / çıktı |

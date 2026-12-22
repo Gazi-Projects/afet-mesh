@@ -145,11 +145,13 @@ class Gateway:
             uid = f"{pkt.src}:{counter}"
             if self.db.insert_message(uid, pkt.src, counter, now, report, rssi):
                 self.db.touch_node(pkt.src, now, rssi, report=report)
+                if report.get("links"):
+                    self.db.add_links(now, pkt.src, report["links"])
                 self._still_check(pkt.src, report, now)
                 self.db.enqueue(uid, {"uid": uid, "src": pkt.src, "counter": counter, "kind": KIND_NAMES[report["kind"]],
                                       "x": report["x"], "y": report["y"], "battery": report["battery"],
                                       "code": report["code"], "text": report["text"], "received_at": now,
-                                      **{k: report.get(k) for k in ("lat", "lon", "sats", "still_s", "bus_mv", "cur_ma")}}, now)
+                                      **{k: report.get(k) for k in ("lat", "lon", "sats", "still_s", "bus_mv", "cur_ma", "links")}}, now)
             out.append(self._ack(pkt))
         elif status == "dup":
             out.append(self._ack(pkt))

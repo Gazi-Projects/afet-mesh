@@ -11,7 +11,7 @@ Açık alanda menzil, teslim oranı, kendini onarma ve pil süresi ölçümlerin
 | C. Pil süresi | Dolu pille düğüm ne kadar çalışıyor? | saat; akım (INA219) |
 | D. GPS'siz konum için veri | GPS'li düğümlerin gerçek konumu ile RSSI birlikte kaydedilir | ham kayıtlar (analiz sonra) |
 
-Deney D'nin sınırı: gateway yalnızca kendi duyduğu karelerin RSSI'ını kaydeder. Düğümlerin birbirinden aldığı RSSI şu an rapora girmiyor. Bu yüzden saha verisi şimdilik menzil ve yol kaybı kalibrasyonu içindir; düğümler arası konum çözümü için rapora komşu RSSI tablosu eklenmesi gerekir (yol haritası, adım 33b).
+Deney D için düğümler her 4. raporda duydukları en güçlü 4 komşunun RSSI/SNR ortalamasını da yollar (komşu raporu, adım 39). Gateway bunları `link_samples` tablosuna yazar; böylece düğümler arası bağlantı gücü de kaydedilir. Konum çözümünün kendisi analiz aşamasında (adım 33b) yapılır.
 
 ## 2. Yasal ve güvenlik sınırları
 - **Yayın gücü 10 dBm'i (10 mW) aşmamalı.** Yazılım zaten 10 dBm'e ve 433,05-434,79 MHz bandına kısıtlıdır. Güç yükseltici veya kazancı yüksek anten kullanmayın; BTK Tablo-1 madde 15a sınırı geçerlidir.

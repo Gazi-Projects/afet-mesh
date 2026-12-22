@@ -3,6 +3,7 @@
 #include "board.h"
 #include "field_report.h"
 #include "flash_counter.h"
+#include "neigh_report.h"
 #include "node.h"
 #include "spi.h"
 #include "stm32f407.h"
@@ -48,6 +49,7 @@
 #define SUMMARY_AT_MS 80000u
 #define HEALTH_PERIOD_MS 1000u
 #define TXQ_SLOTS 4
+#define NEIGH_EVERY 4u /* her 4. raporda bir komşu raporu (görev çevrimi: ek yayın payı küçük kalır) */
 #define IMU_PERIOD_MS 200u
 #define INA_PERIOD_MS 1000u
 #define SENSOR_MAX_FAILS 5 /* üst üste bu kadar okuma hatasında sensör kapalı sayılır */
@@ -352,6 +354,7 @@ int main(void)
             } else {
                 rx_ok++;
                 blue_until = now + 100;
+                afet_node_set_rx_snr(&node, radio.last_snr_db);
                 afet_node_on_rx(&node, buf, len, rssi, now);
             }
         } else if (ev == SX127X_EV_RX_CRC_ERR) {
@@ -397,6 +400,11 @@ int main(void)
 #endif
                 if (afet_node_send_data(&node, payload, plen, now)) {
                     sent_data++;
+                    if (sent_data % NEIGH_EVERY == 0) {
+                        uint8_t nb[AFET_NEIGH_REPORT_MAX_BYTES];
+                        size_t nlen = afet_neigh_pack(node.neigh, AFET_MAX_NEIGH, now, ncfg.timeout_ms, (uint8_t)sent_data, nb);
+                        afet_node_send_data(&node, nb, nlen, now);
+                    }
                     log_s("veri yollandı #");
                     log_u(sent_data);
 #ifdef USE_SENSORS

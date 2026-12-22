@@ -8,7 +8,12 @@ KIND_STATUS = 1
 KIND_SOS = 2
 KIND_SENSOR = 3
 KIND_FIELD = 4  # saha raporu: GPS konumu, hareketsizlik, güç (firmware/core/field_report.h ile aynı düzen)
-KIND_NAMES = {KIND_STATUS: "durum", KIND_SOS: "SOS", KIND_SENSOR: "sensör", KIND_FIELD: "saha"}
+KIND_NEIGH = 5  # komşu raporu: duyulan komşuların RSSI/SNR ortalaması (firmware/core/neigh_report.h)
+KIND_NAMES = {KIND_STATUS: "durum", KIND_SOS: "SOS", KIND_SENSOR: "sensör", KIND_FIELD: "saha", KIND_NEIGH: "komşu"}
+NEIGH_ENTRY = ">BbbB"  # komşu kimliği, RSSI dBm, SNR*4, yaş sn
+NEIGH_ENTRY_BYTES = struct.calcsize(NEIGH_ENTRY)
+NEIGH_MAX = 4
+SNR_UNKNOWN = -128
 
 # tür, x, y, pil %, kod, enlem (mikroderece), boylam, uydu, hdop*10, hareketsiz sn, bus mV, akım mA, bayraklar
 FIELD_FORMAT = ">BhhBBiiBBHHhB"
@@ -36,6 +41,31 @@ def encode_field_report(code, lat_udeg=None, lon_udeg=None, sats=0, hdop_x10=0, 
                        hdop_x10, still_s or 0, bus_mv or 0, cur_ma or 0, flags)
 
 
+def encode_neigh_report(code, links):
+    """links: [(komşu, rssi_dbm, snr_db veya None, yaş_sn)]. Testler ve sahte radyo için; gerçekte düğüm üretir."""
+    out = struct.pack(">BBB", KIND_NEIGH, code, len(links))
+    for nbr, rssi, snr, age in links:
+        out += struct.pack(NEIGH_ENTRY, nbr, rssi, SNR_UNKNOWN if snr is None else round(snr * 4), age)
+    return out
+
+
+def _decode_neigh(payload):
+    if len(payload) < 3:
+        raise ValueError("komşu raporu çok kısa")
+    code, count = payload[1], payload[2]
+    if count > NEIGH_MAX or len(payload) != 3 + count * NEIGH_ENTRY_BYTES:
+        raise ValueError("komşu raporu uzunluğu sayıyla uyuşmuyor")
+    links = []
+    for i in range(count):
+        nbr, rssi, snr4, age = struct.unpack_from(NEIGH_ENTRY, payload, 3 + i * NEIGH_ENTRY_BYTES)
+        if rssi > 0:
+            raise ValueError("RSSI pozitif olamaz")
+        links.append({"id": nbr, "rssi": rssi, "snr": None if snr4 == SNR_UNKNOWN else snr4 / 4.0, "age_s": age})
+    return {"kind": KIND_NEIGH, "x": None, "y": None, "battery": None, "code": code, "text": "",
+            "lat": None, "lon": None, "sats": None, "hdop": None, "still_s": None, "bus_mv": None, "cur_ma": None,
+            "flags": 0, "links": links}
+
+
 def _decode_field(payload):
     if len(payload) != FIELD_BYTES:
         raise ValueError("saha raporu 24 bayt olmalı")
@@ -55,6 +85,8 @@ def _decode_field(payload):
 
 
 def decode_report(payload):
+    if payload and payload[0] == KIND_NEIGH:
+        return _decode_neigh(payload)
     if len(payload) < REPORT_BYTES:
         raise ValueError("rapor çok kısa")
     if payload[0] == KIND_FIELD:

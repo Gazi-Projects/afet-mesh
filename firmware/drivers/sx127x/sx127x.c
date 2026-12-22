@@ -197,6 +197,7 @@ int sx127x_poll(sx127x_t *d, uint8_t *buf, size_t cap, size_t *len, float *rssi_
         /* LF portu (< 525 MHz): RSSI = -157 + PktRssi; SNR negatifse SNR/4 kadar düzeltilir (veri sayfası) */
         int8_t snr_raw = (int8_t)rd(d, REG_PKT_SNR);
         float snr = (float)snr_raw / 4.0f;
+        d->last_snr_db = snr;
         float rssi = -157.0f + (float)rd(d, REG_PKT_RSSI);
         if (snr < 0) {
             rssi += snr;

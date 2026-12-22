@@ -45,6 +45,16 @@ CREATE TABLE IF NOT EXISTS kv (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS link_samples (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    src INTEGER NOT NULL,
+    nbr INTEGER NOT NULL,
+    rssi REAL NOT NULL,
+    snr REAL,
+    age_s INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_link_pair ON link_samples(src, nbr);
 CREATE TABLE IF NOT EXISTS outbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     uid TEXT NOT NULL UNIQUE,
@@ -107,12 +117,13 @@ class Database:
                 # Konum ve ölçümler yeni raporda yoksa (fix yok, sensör yok) son bilinen değer korunur.
                 has_fix = report.get("lat") is not None
                 self.conn.execute(
-                    "UPDATE nodes SET x=COALESCE(?, x), y=COALESCE(?, y), battery=COALESCE(?, battery), last_kind=?, "
+                    "UPDATE nodes SET x=COALESCE(?, x), y=COALESCE(?, y), battery=COALESCE(?, battery), "
+                    "last_kind=CASE WHEN ?=5 THEN last_kind ELSE ? END, "
                     "lat=COALESCE(?, lat), lon=COALESCE(?, lon), sats=COALESCE(?, sats), "
                     "fix_at=CASE WHEN ? THEN ? ELSE fix_at END, "
                     "still_s=COALESCE(?, still_s), bus_mv=COALESCE(?, bus_mv), cur_ma=COALESCE(?, cur_ma), "
                     "msg_count=msg_count+1 WHERE node_id=?",
-                    (report["x"], report["y"], report["battery"], report["kind"],
+                    (report["x"], report["y"], report["battery"], report["kind"], report["kind"],
                      report.get("lat"), report.get("lon"), report.get("sats"), 1 if has_fix else 0, now,
                      report.get("still_s"), report.get("bus_mv"), report.get("cur_ma"), node_id))
             self.conn.commit()
@@ -138,6 +149,27 @@ class Database:
 
     def message_count(self):
         return self._one("SELECT COUNT(*) AS n FROM messages")["n"]
+
+    # ---- düğümler arası bağlantı ölçümleri (komşu raporu) ----
+    def add_links(self, ts, src, links):
+        with self.lock:
+            self.conn.executemany(
+                "INSERT INTO link_samples(ts, src, nbr, rssi, snr, age_s) VALUES (?,?,?,?,?,?)",
+                [(ts, src, l["id"], l["rssi"], l["snr"], l["age_s"]) for l in links])
+            self.conn.commit()
+
+    def links_latest(self):
+        """Her (kaynak, komşu) çifti için en son ölçüm."""
+        return self._all("SELECT l.* FROM link_samples l JOIN (SELECT src, nbr, MAX(id) AS m FROM link_samples "
+                         "GROUP BY src, nbr) g ON l.id = g.m ORDER BY l.src, l.nbr")
+
+    def link_samples(self, src=None, nbr=None):
+        sql, args = "SELECT * FROM link_samples", []
+        conds = [(c, v) for c, v in (("src=?", src), ("nbr=?", nbr)) if v is not None]
+        if conds:
+            sql += " WHERE " + " AND ".join(c for c, _ in conds)
+            args = [v for _, v in conds]
+        return self._all(sql + " ORDER BY id", args)
 
     # ---- alarmlar ve istatistik ----
     def add_alarm(self, ts, src, kind, detail=""):

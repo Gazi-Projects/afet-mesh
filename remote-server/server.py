@@ -23,6 +23,7 @@ class Message(BaseModel):
     still_s: int | None = None
     bus_mv: int | None = None
     cur_ma: int | None = None
+    links: list[dict] | None = None
     code: int
     text: str
     received_at: float
