@@ -8,6 +8,7 @@ Baz istasyonu ve elektrik altyapısı çöktüğünde STM32 saha/röle düğüml
 - Çok hoplu, self-healing yönlendirme (HELLO, hop-hop ACK, yedek yol)
 - AES-128-CCM ile şifreleme ve doğrulama, tekrar oynatma ve klon tespiti
 - Saha raporu: GPS konumu, hareketsizlik süresi (IMU), güç ölçümü (INA219)
+- Komşu raporu: her düğüm duyduğu komşuların RSSI/SNR ortalamasını yollar (GPS'siz konum için girdi)
 - GPS'siz konum tahmini: RSSI + IMU + Kalman (simülasyonda doğrulandı, sahada ölçülecek)
 - Raspberry Pi gateway, SQLite, çevrimdışı çalışan panel
 - Fırsatçı internet köprüsü: kalıcı kuyruk, çift kayıt önleme
@@ -28,7 +29,7 @@ Adım listesi: [docs/yol-haritasi.md](docs/yol-haritasi.md). Ölçümler ve faz 
 | 1 | Pi gateway, panel, internet köprüsü | tamam, Raspberry Pi 4 üzerinde çalışıyor |
 | 2 | STM32 protokol çekirdeği (C), AES-CCM | tamam, kartta doğrulandı |
 | 3 | Gerçek LoRa | büyük ölçüde tamam: gateway ile 2 düğüm, 2 sekmeli iletim, röle iyileşmesi ölçüldü; 3 sekme için üçüncü düğüm bekliyor |
-| 4 | GPS, IMU, INA219, TFT, ESP8266 | sürücüler, saha raporu ve gateway tarafı yazıldı, testten geçti; modül lehimi ve kartta deneme bekliyor. TFT, tuş takımı, ESP8266, PIN yapılmadı |
+| 4 | GPS, IMU, INA219, TFT, ESP8266 | sürücüler, saha ve komşu raporu, gateway tarafı yazıldı, testten geçti; modül lehimi ve kartta deneme bekliyor. TFT, tuş takımı, ESP8266, PIN yapılmadı |
 | 5 | Ölçüm, saha testi, rapor | saha test araçları hazır; açık alan testi lehim sonrası |
 
 ## Öne çıkan sonuçlar
