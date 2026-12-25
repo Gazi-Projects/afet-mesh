@@ -18,17 +18,23 @@
 <main>
   <section class="card map-card">
     <div class="card-head">
-      <h2>Düğüm haritası</h2>
+      <h2>Harita</h2>
+      <div class="tabs" role="tablist">
+        <button id="tab-geo" role="tab" aria-selected="true">Gerçek harita</button>
+        <button id="tab-grid" role="tab" aria-selected="false">Izgara (metre)</button>
+      </div>
       <div class="legend">
         <span><i class="dot canli"></i> canlı</span>
         <span><i class="dot gecikmis"></i> gecikmiş</span>
         <span><i class="dot kayip"></i> kayıp</span>
         <span><i class="ring"></i> SOS</span>
         <span><i class="gw"></i> gateway</span>
+        <span><i class="ring"></i> acil mesaj</span>
       </div>
     </div>
-    <div id="map" aria-label="Düğümlerin gateway'e göre konumu (metre)"></div>
-    <p class="note">Çevrimdışı koordinat düzlemi: konumlar gateway'e göre metre. GPS gelince harita altlığı eklenecek.</p>
+    <div id="geomap" aria-label="Düğümlerin ve yardım mesajlarının GPS konumu"></div>
+    <div id="map" aria-label="Düğümlerin gateway'e göre konumu (metre)" hidden></div>
+    <p class="note" id="mapnote">Mesaja tıklayınca harita o konuma gider. Konumu yalnızca GPS'li düğümler ve yardım mesajları verir. Kesikli daire yaklaşık konumdur (düğümün Wi-Fi menzili kadar belirsiz).</p>
   </section>
 
   <section class="card">
@@ -40,7 +46,7 @@
   </section>
 
   <section class="card">
-    <div class="card-head"><h2>Mesajlar</h2><span class="muted">canlı akış</span></div>
+    <div class="card-head"><h2>Mesajlar</h2><span class="muted">canlı akış; konumlu mesaja tıklayın</span></div>
     <ul id="feed" class="feed"></ul>
   </section>
 

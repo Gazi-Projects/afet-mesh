@@ -33,6 +33,99 @@ map.fitBounds(bounds);
 L.marker([0, 0], {icon: L.divIcon({className: "", html: '<div style="width:14px;height:14px;background:' + css("--accent") + ';transform:rotate(45deg);margin:-7px 0 0 -7px"></div>', iconSize: [0, 0]})})
   .bindTooltip("Gateway", {permanent: true, direction: "right", className: "node-label"}).addTo(map);
 
+// ---------- gerçek harita (GPS konumları) ----------
+// Altlık: önce çevrimiçi OpenStreetMap, üstünde Pi'deki çevrimdışı karolar (/tiles). İnternet yoksa yalnızca yerel karolar görünür.
+// ?cevrimdisi=1 ile çevrimiçi karo hiç istenmez (konum ipucu sızdırmaz).
+const geoMap = L.map("geomap", {zoomSnap: 0.5, maxZoom: 19, attributionControl: true}).setView([39.0, 35.0], 5);
+if (!new URLSearchParams(location.search).has("cevrimdisi")) {
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap"}).addTo(geoMap);
+}
+L.tileLayer("/tiles/{z}/{x}/{y}.png", {maxZoom: 19, errorTileUrl: "data:image/gif;base64,R0lGODlhAQABAAAAACw="}).addTo(geoMap);
+const geoNodes = new Map(), geoMsgs = new Map();
+const NODE_POS_RADIUS_M = 50;      // portal mesajında konum düğümünden gelirse belirsizlik (Wi-Fi menzili)
+let origin = null, gwLayer = null, fitted = false;
+
+function geoColor(m) { return css(HELP_URGENT.has(m.code) || m.kind_name === "SOS" ? "--bad" : m.code === 1 ? "--ok" : "--warn"); }
+
+function drawOrigin() {
+  if (!origin || gwLayer) return;
+  gwLayer = L.layerGroup().addTo(geoMap);
+  for (const r of [50, 100, 200]) {
+    L.circle([origin.lat, origin.lon], {radius: r, color: css("--accent"), weight: 1, fill: false, opacity: 0.5, interactive: false}).addTo(gwLayer);
+  }
+  L.marker([origin.lat, origin.lon], {icon: L.divIcon({className: "", html: '<div style="width:14px;height:14px;background:' + css("--accent") + ';transform:rotate(45deg);margin:-7px 0 0 -7px"></div>', iconSize: [0, 0]})})
+    .bindTooltip("Gateway", {permanent: true, direction: "right", className: "node-label"}).addTo(gwLayer);
+}
+
+function fitGeo(force) {
+  if (fitted && !force) return;
+  const pts = [];
+  geoNodes.forEach(m => pts.push(m.getLatLng()));
+  geoMsgs.forEach(m => pts.push(m.getLatLng()));
+  if (origin) pts.push([origin.lat, origin.lon]);
+  if (!pts.length) return;
+  fitted = true;
+  geoMap.fitBounds(L.latLngBounds(pts).pad(0.3), {maxZoom: 17});
+}
+
+function geoPopup(m) {
+  const label = m.kind_name === "yardım" ? (HELP_CODES[m.code] || "yardım") : m.kind_name;
+  const approx = m.node_pos ? "<br><i>yaklaşık konum (düğümün Wi-Fi menzili, ~" + NODE_POS_RADIUS_M + " m)</i>" : "";
+  return "<b>" + esc(label) + "</b> (düğüm #" + m.src + ")" + (m.people ? "<br>" + m.people + " kişi" : "") +
+    (m.text ? "<br>" + esc(m.text) : "") + approx + "<br>" + ago(m.received_at) +
+    "<br>" + m.lat.toFixed(6) + ", " + m.lon.toFixed(6) +
+    '<br><a href="geo:' + m.lat + "," + m.lon + "?q=" + m.lat + "," + m.lon + '">Telefonun harita uygulamasında aç</a>';
+}
+
+function addGeoMessage(m) {
+  if (m.lat == null || m.lon == null || geoMsgs.has(m.id)) return;
+  if (m.kind_name !== "yardım" && m.kind_name !== "SOS") return;
+  const col = geoColor(m);
+  const mk = m.node_pos
+    ? L.circle([m.lat, m.lon], {radius: NODE_POS_RADIUS_M, color: col, weight: 2, dashArray: "6 5", fillColor: col, fillOpacity: 0.15})
+    : L.circleMarker([m.lat, m.lon], {radius: 10, color: col, weight: 3, fillColor: col, fillOpacity: 0.6});
+  mk.bindPopup(geoPopup(m)).addTo(geoMap);
+  geoMsgs.set(m.id, mk);
+  fitGeo(false);
+}
+
+function drawGeoNodes() {
+  for (const n of nodes) {
+    if (n.lat == null) continue;
+    let m = geoNodes.get(n.node_id);
+    const col = statusColor(n.status);
+    const style = {radius: 8, color: col, weight: 2, fillColor: col, fillOpacity: 0.85};
+    if (!m) {
+      m = L.circleMarker([n.lat, n.lon], style).addTo(geoMap);
+      m.bindTooltip("#" + n.node_id, {permanent: true, direction: "top", className: "node-label", offset: [0, -6]});
+      geoNodes.set(n.node_id, m);
+      fitGeo(false);
+    } else { m.setStyle(style); m.setLatLng([n.lat, n.lon]); }
+    m.bindPopup("<b>Düğüm " + n.node_id + "</b><br>durum: " + STATUS_TEXT[n.status] + "<br>pil: " + (n.battery == null ? "bilinmiyor" : "%" + n.battery) +
+                gpsText(n) + stillText(n) + powerText(n) + "<br>son görülme: " + ago(n.last_seen));
+  }
+}
+
+function showTab(geo) {
+  document.getElementById("geomap").hidden = !geo;
+  document.getElementById("map").hidden = geo;
+  document.getElementById("tab-geo").setAttribute("aria-selected", geo);
+  document.getElementById("tab-grid").setAttribute("aria-selected", !geo);
+  document.getElementById("mapnote").hidden = !geo;
+  if (geo) geoMap.invalidateSize();
+  else { map.invalidateSize(); map.fitBounds(bounds); }
+}
+document.getElementById("tab-geo").onclick = () => showTab(true);
+document.getElementById("tab-grid").onclick = () => showTab(false);
+
+// Mesaja veya düğüme tıklayınca haritada o konuma git
+function focusGeo(layer, latlng) {
+  showTab(true);
+  document.getElementById("geomap").scrollIntoView({behavior: "smooth", block: "center"});
+  geoMap.flyTo(latlng, Math.max(geoMap.getZoom(), 17), {duration: 0.8});
+  layer.openPopup();
+}
+
 function gpsText(n) {
   if (n.lat == null) return "";
   return "<br>GPS: " + n.lat.toFixed(6) + ", " + n.lon.toFixed(6) + " (" + (n.sats ?? "?") + " uydu, " + ago(n.fix_at) + ")";
@@ -97,6 +190,10 @@ function renderNodes() {
       '<td><span class="batt ' + (low ? "low" : "") + '"><i style="width:' + (n.battery ?? 0) + '%"></i></span>' + (n.battery == null ? "-" : n.battery + "%") + "</td>" +
       "<td>" + (n.x ?? "-") + ", " + (n.y ?? "-") + "</td><td>" + ago(n.last_seen) + "</td><td>" + n.msg_count + "</td></tr>";
   }).join("");
+  tb.querySelectorAll("tr").forEach((tr, i) => {
+    const n = nodes[i], mk = n && geoNodes.get(n.node_id);
+    if (mk) { tr.style.cursor = "pointer"; tr.title = "Haritada göster"; tr.onclick = () => focusGeo(mk, mk.getLatLng()); }
+  });
   document.getElementById("nodecount").textContent = nodes.length + " düğüm";
   const sel = document.getElementById("killsel");
   if (sel.options.length !== nodes.length) sel.innerHTML = nodes.map(n => '<option value="' + n.node_id + '">#' + n.node_id + "</option>").join("");
@@ -120,6 +217,13 @@ function addMessage(m, prepend) {
   if (m.kind_name === "SOS") { li.className = "sos"; sosNodes.add(m.src); }
   li.innerHTML = '<span class="badge ' + (KIND_CLASS[m.kind_name] || "") + '">' + esc(label) + "</span><b>#" + m.src + "</b><span>" +
     esc(body) + '</span><span class="t" data-t="' + m.received_at + '">' + ago(m.received_at) + "</span>";
+  if (m.lat != null && (m.kind_name === "yardım" || m.kind_name === "SOS")) {
+    addGeoMessage(m);
+    li.classList.add("geo");
+    li.title = "Haritada göster";
+    li.insertAdjacentHTML("beforeend", ' <span class="pin">konum</span>');
+    li.addEventListener("click", () => { const mk = geoMsgs.get(m.id); if (mk) focusGeo(mk, mk.getLatLng()); });
+  }
   if (prepend) feed.prepend(li); else feed.append(li);
   while (feed.children.length > 60) feed.lastChild.remove();
 }
@@ -135,7 +239,7 @@ function addAlarm(a, prepend) {
   document.getElementById("alarmcount").textContent = alarmList.children.length + " olay";
 }
 
-async function refreshNodes() { nodes = await getJSON("/api/nodes"); renderNodes(); drawNodes(); }
+async function refreshNodes() { nodes = await getJSON("/api/nodes"); renderNodes(); drawNodes(); drawGeoNodes(); }
 
 let polling = false;
 function startPolling(msgs, alarms) {
@@ -158,7 +262,10 @@ async function init() {
   renderHealth(h);
   for (const m of msgs.reverse()) addMessage(m, true);
   for (const a of alarms.reverse()) addAlarm(a, true);
+  origin = await getJSON("/api/origin").catch(() => null);
+  drawOrigin();
   await refreshNodes();
+  fitGeo(true);  // ilk yüklemeden sonra tüm işaretleri kapsayacak şekilde bir kez sığdır
   if (new URLSearchParams(location.search).has("poll") || typeof EventSource === "undefined") startPolling(msgs, alarms);
   else {
     const es = new EventSource("/api/stream");

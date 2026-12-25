@@ -25,6 +25,9 @@ Release/
 .settings/
 *.launch
 
+# --- Çevrimdışı harita karoları (büyük; kaynağın kullanım şartları da var) ---
+gateway/dashboard/tiles/
+
 # --- Veritabanı ve loglar ---
 *.db
 *.db-wal

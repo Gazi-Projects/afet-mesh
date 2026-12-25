@@ -26,7 +26,7 @@ main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;
 h2{font-size:15px;margin:0}
 .muted{color:var(--muted);font-size:12.5px}
 .note{color:var(--muted);font-size:12px;margin:6px 0 0}
-#map{height:520px;border-radius:8px;background:var(--map-bg);border:1px solid var(--line)}
+#map,#geomap{height:520px;border-radius:8px;background:var(--map-bg);border:1px solid var(--line)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--muted)}
 .legend i{display:inline-block;vertical-align:-1px;margin-right:4px}
 .dot{width:11px;height:11px;border-radius:50%}
@@ -54,4 +54,11 @@ label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3
 .node-label{background:none;border:none;box-shadow:none;color:var(--ink);font-weight:600;font-size:12px;padding:0}
 .node-label:before{display:none}
 .leaflet-container{font:inherit}
-@media (max-width:900px){main{grid-template-columns:1fr}.map-card{grid-row:auto}#map{height:380px}}
+.tabs{display:flex;gap:4px}
+.tabs button[aria-selected="true"]{border-color:var(--accent);background:var(--accent);color:#fff}
+.feed li.geo{cursor:pointer}
+.feed li.geo:hover{outline:1px solid var(--accent);border-radius:6px}
+.pin{font-size:11px;color:var(--accent);white-space:nowrap}
+.leaflet-popup-content{font-size:13px;line-height:1.35}
+.leaflet-popup-content a{color:var(--accent)}
+@media (max-width:900px){main{grid-template-columns:1fr}.map-card{grid-row:auto}#map,#geomap{height:380px}}

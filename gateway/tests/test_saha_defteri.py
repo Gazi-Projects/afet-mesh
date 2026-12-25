@@ -75,3 +75,14 @@ def test_analiz_defter_yoksa_bos(tmp_path):
     conn.commit()
     conn.close()
     assert saha_analiz.field_summary(path) == ""
+
+
+def test_harita_uc_noktalari(tmp_path):
+    c, db, _ = _client(saha=False)
+    assert c.get("/api/origin").json() is None
+    db.kv_set("origin_lat", "39.925")
+    db.kv_set("origin_lon", "32.85")
+    assert c.get("/api/origin").json() == {"lat": 39.925, "lon": 32.85}
+    assert c.get("/tiles/17/1/1.png").status_code == 404  # karo klasörü yok: panel çevrimiçi karoya düşer
+    html = c.get("/").text
+    assert 'id="geomap"' in html and "Gerçek harita" in html

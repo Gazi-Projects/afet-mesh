@@ -16,6 +16,7 @@ FIELD_KINDS = {"durak": "durak", "role_kesildi": "röle kesildi", "role_takildi"
 FIELD_NOTE_MAX = 200
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+TILES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tiles")
 ALIVE_S = 60.0
 STALE_S = 150.0
 
@@ -152,6 +153,12 @@ def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2, saha
             out.append({**n, "age": age, "status": node_status(age), "kind_name": KIND_NAMES.get(n["last_kind"])})
         return out
 
+    @app.get("/api/origin")
+    def api_origin():
+        """Gateway'in konumu (haritada merkez ve halkaların çizildiği nokta); bilinmiyorsa null."""
+        lat, lon = db.kv_get("origin_lat"), db.kv_get("origin_lon")
+        return {"lat": float(lat), "lon": float(lon)} if lat is not None and lon is not None else None
+
     @app.get("/api/links")
     def api_links():
         """Düğümler arası son RSSI/SNR ölçümleri (komşu raporlarından)."""
@@ -218,7 +225,17 @@ def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2, saha
     def index():
         return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
+    # Çevrimdışı harita karoları: tiles/{z}/{x}/{y}.png (scripts/harita_indir.py indirir). Yoksa 404; panel çevrimiçi karoya düşer.
+    # z, x, y tamsayı olduğu için yol gezintisi (../) mümkün değil.
+    @app.get("/tiles/{z}/{x}/{y}.png")
+    def tile(z: int, x: int, y: int):
+        path = os.path.join(TILES_DIR, str(z), str(x), f"{y}.png")
+        if not (0 <= z <= 22) or not os.path.isfile(path):
+            raise HTTPException(404, "karo yok")
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
     return app
 
 
