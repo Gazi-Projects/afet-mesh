@@ -34,13 +34,26 @@ L.marker([0, 0], {icon: L.divIcon({className: "", html: '<div style="width:14px;
   .bindTooltip("Gateway", {permanent: true, direction: "right", className: "node-label"}).addTo(map);
 
 // ---------- gerçek harita (GPS konumları) ----------
-// Altlık: önce çevrimiçi OpenStreetMap, üstünde Pi'deki çevrimdışı karolar (/tiles). İnternet yoksa yalnızca yerel karolar görünür.
-// ?cevrimdisi=1 ile çevrimiçi karo hiç istenmez (konum ipucu sızdırmaz).
+// Altlık: Pi'de harita.pmtiles varsa (OpenStreetMap verisinden üretilmiş vektör harita, internet gerekmez) o çizilir;
+// yoksa çevrimiçi OpenStreetMap karoları. ?cevrimdisi=1 ile çevrimiçi karo hiç istenmez (konum ipucu sızdırmaz).
 const geoMap = L.map("geomap", {zoomSnap: 0.5, maxZoom: 19, attributionControl: true}).setView([39.0, 35.0], 5);
-if (!new URLSearchParams(location.search).has("cevrimdisi")) {
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap"}).addTo(geoMap);
-}
-L.tileLayer("/tiles/{z}/{x}/{y}.png", {maxZoom: 19, errorTileUrl: "data:image/gif;base64,R0lGODlhAQABAAAAACw="}).addTo(geoMap);
+let basemapKind = "yok";
+(async () => {
+  try {
+    const r = await fetch("/harita.pmtiles", {method: "HEAD"});
+    if (r.ok) {
+      const dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      protomapsL.leafletLayer({url: "/harita.pmtiles", flavor: dark ? "dark" : "light", lang: "tr",
+        attribution: "&copy; OpenStreetMap, Protomaps"}).addTo(geoMap);
+      basemapKind = "çevrimdışı";
+      return;
+    }
+  } catch (e) { /* ağ hatası: çevrimiçi altlığa düş */ }
+  if (!new URLSearchParams(location.search).has("cevrimdisi")) {
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap"}).addTo(geoMap);
+    basemapKind = "çevrimiçi";
+  }
+})();
 const geoNodes = new Map(), geoMsgs = new Map();
 const NODE_POS_RADIUS_M = 50;      // portal mesajında konum düğümünden gelirse belirsizlik (Wi-Fi menzili)
 let origin = null, gwLayer = null, fitted = false;

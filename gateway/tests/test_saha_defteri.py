@@ -77,12 +77,31 @@ def test_analiz_defter_yoksa_bos(tmp_path):
     assert saha_analiz.field_summary(path) == ""
 
 
-def test_harita_uc_noktalari(tmp_path):
+def test_harita_uc_noktalari():
     c, db, _ = _client(saha=False)
     assert c.get("/api/origin").json() is None
     db.kv_set("origin_lat", "39.925")
     db.kv_set("origin_lon", "32.85")
     assert c.get("/api/origin").json() == {"lat": 39.925, "lon": 32.85}
-    assert c.get("/tiles/17/1/1.png").status_code == 404  # karo klasörü yok: panel çevrimiçi karoya düşer
     html = c.get("/").text
-    assert 'id="geomap"' in html and "Gerçek harita" in html
+    assert 'id="geomap"' in html and "Gerçek harita" in html and "protomaps-leaflet.js" in html
+
+
+def test_pmtiles_range(tmp_path, monkeypatch):
+    import gateway.dashboard.app as dash
+    f = tmp_path / "harita.pmtiles"
+    f.write_bytes(bytes(range(256)) * 4)  # 1024 bayt
+    c, _, _ = _client(saha=False)
+    assert c.head("/harita.pmtiles").status_code == 404  # dosya yok
+    monkeypatch.setattr(dash, "PMTILES_PATH", str(f))
+    h = c.head("/harita.pmtiles")
+    assert h.status_code == 200 and h.headers["content-length"] == "1024" and h.headers["accept-ranges"] == "bytes"
+    r = c.get("/harita.pmtiles", headers={"Range": "bytes=10-19"})
+    assert r.status_code == 206 and r.content == bytes(range(10, 20)) and r.headers["content-range"] == "bytes 10-19/1024"
+    r = c.get("/harita.pmtiles", headers={"Range": "bytes=1000-"})
+    assert r.status_code == 206 and len(r.content) == 24
+    r = c.get("/harita.pmtiles", headers={"Range": "bytes=-16"})
+    assert r.status_code == 206 and r.content == (bytes(range(256)) * 4)[-16:]
+    assert c.get("/harita.pmtiles", headers={"Range": "bytes=2000-3000"}).status_code == 416
+    assert c.get("/harita.pmtiles", headers={"Range": "kotu"}).status_code == 416
+    assert len(c.get("/harita.pmtiles").content) == 1024

@@ -25,8 +25,9 @@ Release/
 .settings/
 *.launch
 
-# --- Çevrimdışı harita karoları (büyük; kaynağın kullanım şartları da var) ---
-gateway/dashboard/tiles/
+# --- Çevrimdışı altlık harita (scripts/harita_hazirla.py üretir) ---
+gateway/dashboard/harita.pmtiles
+*.pmtiles
 
 # --- Veritabanı ve loglar ---
 *.db

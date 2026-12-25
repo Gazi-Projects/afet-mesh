@@ -1,11 +1,12 @@
 import json
 import os
+import re
 import threading
 import time
 
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from gateway.receiver.report import HELP_CODES, KIND_NAMES, MAX_TEXT, decode_report, encode_help_report
@@ -16,7 +17,8 @@ FIELD_KINDS = {"durak": "durak", "role_kesildi": "röle kesildi", "role_takildi"
 FIELD_NOTE_MAX = 200
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-TILES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tiles")
+PMTILES_PATH = os.environ.get("AFET_HARITA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "harita.pmtiles")
+PMTILES_MAX_CHUNK = 8 * 1024 * 1024
 ALIVE_S = 60.0
 STALE_S = 150.0
 
@@ -225,14 +227,35 @@ def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2, saha
     def index():
         return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
-    # Çevrimdışı harita karoları: tiles/{z}/{x}/{y}.png (scripts/harita_indir.py indirir). Yoksa 404; panel çevrimiçi karoya düşer.
-    # z, x, y tamsayı olduğu için yol gezintisi (../) mümkün değil.
-    @app.get("/tiles/{z}/{x}/{y}.png")
-    def tile(z: int, x: int, y: int):
-        path = os.path.join(TILES_DIR, str(z), str(x), f"{y}.png")
-        if not (0 <= z <= 22) or not os.path.isfile(path):
-            raise HTTPException(404, "karo yok")
-        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+    # Çevrimdışı altlık harita: tek dosyalık vektör haritası (PMTiles, OpenStreetMap verisinden; scripts/harita_hazirla.py üretir).
+    # Tarayıcı dosyanın yalnızca gereken parçalarını HTTP Range ile ister; bu yüzden Range'i kendimiz karşılıyoruz.
+    @app.api_route("/harita.pmtiles", methods=["GET", "HEAD"])
+    def basemap(request: Request):
+        if not os.path.isfile(PMTILES_PATH):
+            raise HTTPException(404, "harita dosyası yok")
+        size = os.path.getsize(PMTILES_PATH)
+        head = {"Accept-Ranges": "bytes", "Cache-Control": "no-cache"}
+        rng = request.headers.get("range")
+        if request.method == "HEAD" or not rng:
+            if request.method == "HEAD":
+                return Response(headers={**head, "Content-Length": str(size)}, media_type="application/octet-stream")
+            return FileResponse(PMTILES_PATH, media_type="application/octet-stream", headers=head)
+        m = re.fullmatch(r"bytes=(\d*)-(\d*)", rng.strip())
+        if not m or (m.group(1) == "" and m.group(2) == ""):
+            raise HTTPException(416, "geçersiz aralık", headers={"Content-Range": f"bytes */{size}"})
+        if m.group(1) == "":  # son n bayt
+            start, end = max(0, size - int(m.group(2))), size - 1
+        else:
+            start = int(m.group(1))
+            end = min(int(m.group(2)) if m.group(2) else size - 1, size - 1)
+        if start > end or start >= size:
+            raise HTTPException(416, "aralık dosya dışında", headers={"Content-Range": f"bytes */{size}"})
+        end = min(end, start + PMTILES_MAX_CHUNK - 1)
+        with open(PMTILES_PATH, "rb") as f:
+            f.seek(start)
+            data = f.read(end - start + 1)
+        return Response(data, status_code=206, media_type="application/octet-stream",
+                        headers={**head, "Content-Range": f"bytes {start}-{end}/{size}", "Content-Length": str(len(data))})
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 

@@ -10,6 +10,7 @@
 | [guvenlik.md](guvenlik.md) | Tehdit modeli, AES-CCM, sayaç, replay ve klon tespiti |
 | [kurulum/pi-kurulum.md](kurulum/pi-kurulum.md) | Raspberry Pi gateway kurulumu |
 | [kurulum/esp8266-kurulum.md](kurulum/esp8266-kurulum.md) | ESP8266 Wi-Fi portalı: bağlantı, yükleme, deneme |
+| [kurulum/harita-kurulum.md](kurulum/harita-kurulum.md) | Panelin çevrimdışı haritası: bölge hazırlama, Pi'ye kopyalama |
 | [kurulum/tft-tus-kurulum.md](kurulum/tft-tus-kurulum.md) | TFT ekran ve 4x4 tuş takımı: bağlantı, PIN, SOS menüsü, deneme |
 | [olcumler/veri/](olcumler/veri/) | Deney sonuçları (CSV) |
 | [olcumler/grafikler/](olcumler/grafikler/) | Grafikler ve panel ekran görüntüsü |
