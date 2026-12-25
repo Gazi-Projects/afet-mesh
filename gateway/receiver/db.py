@@ -64,6 +64,15 @@ CREATE TABLE IF NOT EXISTS health_samples (
     rx_crc INTEGER, rx_filtered INTEGER, faults INTEGER, wdt_reset INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_health_src ON health_samples(src);
+CREATE TABLE IF NOT EXISTS field_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    kind TEXT NOT NULL,
+    node INTEGER,
+    dist_m REAL,
+    lat REAL, lon REAL,
+    note TEXT
+);
 CREATE TABLE IF NOT EXISTS outbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     uid TEXT NOT NULL UNIQUE,
@@ -209,6 +218,17 @@ class Database:
                          "GROUP BY src) g ON h.id = g.m ORDER BY h.src")
 
     # ---- alarmlar ve istatistik ----
+    # ---- saha defteri (saha testinde elle girilen olaylar; /saha sayfası) ----
+    def add_field_note(self, ts, kind, node=None, dist_m=None, lat=None, lon=None, note=""):
+        with self.lock:
+            cur = self.conn.execute("INSERT INTO field_notes(ts, kind, node, dist_m, lat, lon, note) VALUES (?,?,?,?,?,?,?)",
+                                    (ts, kind, node, dist_m, lat, lon, note))
+            self.conn.commit()
+            return cur.lastrowid
+
+    def field_notes(self, limit=50):
+        return self._all("SELECT * FROM field_notes ORDER BY id DESC LIMIT ?", (limit,))
+
     def add_alarm(self, ts, src, kind, detail=""):
         with self.lock:
             self.conn.execute("INSERT INTO alarms(ts, src, kind, detail) VALUES (?,?,?,?)", (ts, src, kind, detail))

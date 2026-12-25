@@ -6,7 +6,7 @@ After=network.target
 User=pi
 WorkingDirectory=/home/pi/afet-mesh
 EnvironmentFile=/home/pi/afet-mesh/.env
-ExecStart=/home/pi/afet-mesh/venv/bin/python -m gateway.dashboard.app --db /home/pi/afet-mesh/gateway.db --port 8000
+ExecStart=/home/pi/afet-mesh/venv/bin/python -m gateway.dashboard.app --db /home/pi/afet-mesh/gateway.db --port 8000 --saha
 Restart=on-failure
 
 [Install]

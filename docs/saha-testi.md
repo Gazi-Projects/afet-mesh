@@ -93,6 +93,24 @@ python -u -m gateway.radio.run --sf 9 --db saha_sf9.db --origin <enlem>,<boylam>
 ### D. GPS'siz konum için veri
 GPS'li düğümleri tanınan noktalara (örneğin üçgen köşelerine) koyun, bir düğümle üçgen içinde yürüyün; gateway kayıtlarını ve rapor konumlarını saklayın. Analiz sonradan yapılır.
 
+### Saha defteri (web sayfası, kâğıt yerine)
+Her durağı ve her röle kesme/takma anını kâğıda yazmak yerine panelin `/saha` sayfasına kaydedin. Kayıt Pi'nin saatiyle `gateway.db` içindeki `field_notes` tablosuna yazılır; `saha_analiz.py` bunları gateway kayıtlarıyla eşleyip duraklardaki RSSI'yı ve iyileşme sürelerini kendisi hesaplar.
+
+Açma (bir kez; panel servisi `--saha` seçeneğiyle başlar). **Pi terminali:**
+```
+cd ~/afet-mesh && git pull
+sudo cp gateway/deploy/afet-dashboard.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl restart afet-dashboard
+```
+Sonra **bilgisayarda PowerShell** ile tünel: `ssh -L 8000:127.0.0.1:8000 pi@<adres>`, tarayıcıda `http://127.0.0.1:8000/saha`. Sayfa bilgisayarın tarayıcısından açılır (telefondan değil): panelde kimlik doğrulama yoktur, bu yüzden ağa açılmaz, yalnızca `127.0.0.1`'de kalır. Konum kutuları bilgisayarda boş kalabilir; telefonun harita uygulamasından enlem/boylamı okuyup yazın. Sayfanın üstünde Pi saati ile cihaz saati arasındaki fark görünür; 5 sn'den büyükse Pi saatini güncelleyin.
+
+Kullanım: olay düğmesini seçin, düğüm numarasını ve gerekiyorsa mesafeyi yazın, Kaydet'e basın.
+- **Durak (mesafe):** düğüm no + mesafe (m). Düğümü durağa koyduktan sonra 1-2 dk bekleyip kaydedin; analiz kayıt anından 30 sn öncesi ile 90 sn sonrasını alır.
+- **Röle kesildi / geri takıldı:** düğüm no = **rölenin** numarası. Kesme anında ve geri takma anında ayrı ayrı basın. Analiz, o ana kadar rapor yollayan diğer düğümler için "kesmeden sonra ilk rapor" ve "geri takmadan sonra ilk rapor" sürelerini yazar.
+- **Düğüm açıldı / kapatıldı** ve **Not:** pil deneyinin başlangıcı, hava, anten yönü gibi her şey için.
+
+Analizde çıktının sonunda "saha defteri" bölümü görünür (`python scripts/saha_analiz.py saha.db`).
+
 ## 7. Ölçüm tablosu (sahada doldurun)
 
 | Saat | Deney | Düğüm | Konum / mesafe (m) | Görüş hattı | Not |

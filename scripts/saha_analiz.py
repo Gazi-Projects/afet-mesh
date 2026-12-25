@@ -7,6 +7,8 @@ Kullanım (proje kökünden):
   --dugum 2      yalnız bu düğümü al
   --bas "2026-12-19 10:00" --son "2026-12-19 12:30"   yalnız bu saat aralığı (gateway saati)
 
+Saha defteri (/saha sayfası) kayıtları varsa duraklardaki RSSI ve röle kesme sonrası iyileşme süreleri de yazılır.
+
 Mesafe: raporun GPS konumu ile gateway konumu (veritabanındaki origin; gateway --origin ile başlatılmışsa
 o, yoksa ilk alınan konum) arasındaki büyük daire uzaklığı. Teslim oranı: düğümün rapor sayacındaki (kod, 0-255
 döner) atlamalardan hesaplanır; atlanan raporlar, kendinden sonra alınan raporun mesafe kovasına yazılır.
@@ -184,6 +186,62 @@ def health_summary(db_path):
     return "\n".join(lines)
 
 
+def field_summary(db_path):
+    """Saha defterinden (/saha sayfası): duraklardaki RSSI ve röle kesme/takma sonrası iyileşme süreleri.
+    Durak: kayıttan 30 sn önce ile 90 sn sonra arasında o düğümden gelen raporların sayısı ve RSSI ortalaması.
+    Röle deneyi: 'röle kesildi' kaydındaki düğüm rölenin numarasıdır. Kesmeden önceki 5 dk içinde rapor yollayan
+    diğer düğümler uzak düğüm sayılır. Her biri için kesmeden sonra gelen ilk rapor ve 'röle geri takıldı' anından
+    sonra gelen ilk rapor (iyileşme süresi) bulunur. Kuyruktan geç gelen raporlar da sayılır: yol geri geldiğini
+    onlar gösterir."""
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    if not conn.execute("SELECT name FROM sqlite_master WHERE name='field_notes'").fetchone():
+        conn.close()
+        return ""
+    notes = [dict(r) for r in conn.execute("SELECT * FROM field_notes ORDER BY ts, id")]
+
+    def stamp(ts):
+        return time.strftime("%H:%M:%S", time.localtime(ts))
+
+    def msgs(where, args, delayed_ok=True):
+        extra = "" if delayed_ok else " AND (delayed IS NULL OR delayed=0)"
+        return [dict(r) for r in conn.execute(
+            "SELECT src, received_at, rssi FROM messages WHERE kind IN (1,3,4)" + extra + " AND " + where +
+            " ORDER BY received_at", args)]
+
+    lines = []
+    stops = [n for n in notes if n["kind"] == "durak" and n["node"] is not None]
+    if stops:
+        lines.append("duraklar (saha defteri):")
+        for n in stops:
+            m = msgs("src=? AND received_at BETWEEN ? AND ?", (n["node"], n["ts"] - 30, n["ts"] + 90), delayed_ok=False)
+            rs = [x["rssi"] for x in m if x["rssi"] is not None]
+            avg = f"{sum(rs) / len(rs):.1f} dBm" if rs else "-"
+            lines.append(f"  {stamp(n['ts'])} düğüm {n['node']}, {n['dist_m']:.0f} m: {len(m)} rapor, RSSI ort {avg}"
+                         + (f" ({n['note']})" if n["note"] else ""))
+    cuts = [n for n in notes if n["kind"] == "role_kesildi"]
+    backs = [n for n in notes if n["kind"] == "role_takildi"]
+    if cuts:
+        lines.append("röle kesme deneyleri (kesmeden önce 5 dk içinde rapor yollayan diğer düğümler izlenir):")
+    for c in cuts:
+        back = next((b for b in backs if b["node"] == c["node"] and b["ts"] > c["ts"]), None)
+        far = sorted({m["src"] for m in msgs("received_at BETWEEN ? AND ?", (c["ts"] - 300, c["ts"])) if m["src"] != c["node"]})
+        lines.append(f"  röle {c['node']} kesildi {stamp(c['ts'])}" + (f", geri takıldı {stamp(back['ts'])}" if back else ", geri takılma kaydı yok"))
+        for f in far:
+            after_cut = msgs("src=? AND received_at>?", (f, c["ts"]))
+            first_cut = after_cut[0]["received_at"] - c["ts"] if after_cut else None
+            txt = f"    düğüm {f}: kesmeden sonra ilk rapor " + (f"{first_cut:.0f} sn sonra" if first_cut is not None else "gelmedi")
+            if back:
+                after_back = [m for m in after_cut if m["received_at"] >= back["ts"]]
+                if after_back:
+                    txt += f"; geri takmadan sonra ilk rapor {after_back[0]['received_at'] - back['ts']:.0f} sn sonra (iyileşme süresi)"
+                else:
+                    txt += "; geri takmadan sonra rapor gelmedi"
+            lines.append(txt)
+    conn.close()
+    return "\n".join(lines)
+
+
 def parse_time(text):
     return time.mktime(time.strptime(text, "%Y-%m-%d %H:%M"))
 
@@ -202,6 +260,9 @@ def main():
     hs = health_summary(argv[0])
     if hs:
         print("--- düğüm sağlığı (son rapor) ---\n" + hs)
+    fs = field_summary(argv[0])
+    if fs:
+        print("--- saha defteri ---\n" + fs)
     name = opt("--kaydet")
     if name and samples:
         veri, grafik = save(name, samples, width)

@@ -10,6 +10,11 @@ from fastapi.staticfiles import StaticFiles
 
 from gateway.receiver.report import HELP_CODES, KIND_NAMES, MAX_TEXT, decode_report, encode_help_report
 
+# Saha defteri olay türleri (sayfadaki düğmelerle aynı)
+FIELD_KINDS = {"durak": "durak", "role_kesildi": "röle kesildi", "role_takildi": "röle geri takıldı",
+               "dugum_acildi": "düğüm açıldı", "dugum_kapandi": "düğüm kapatıldı", "not": "not"}
+FIELD_NOTE_MAX = 200
+
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 ALIVE_S = 60.0
 STALE_S = 150.0
@@ -52,6 +57,15 @@ def events_since(db, last_msg, last_alarm):
 PORTAL_MIN_GAP_S = 30.0  # aynı istemciden iki yardım mesajı arası (radyo duty cycle'ını korur)
 
 
+class FieldNoteIn(BaseModel):
+    kind: str
+    node: int | None = None
+    dist_m: float | None = None
+    lat: float | None = None
+    lon: float | None = None
+    note: str = ""
+
+
 class HelpIn(BaseModel):
     code: int
     people: int = 1
@@ -60,12 +74,43 @@ class HelpIn(BaseModel):
     lon: float | None = None
 
 
-def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2):
+def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2, saha=False):
     """portal=True: telefondan yardım mesajı kabul eden prototip uç noktasını açar.
     Gerçek sistemde bu mesaj ESP8266 -> STM32 -> LoRa yolundan gelir (docs/mesaj-arayuzu.md);
     burada aynı biçim (tür 7) üretilip aynı çözücüden geçirilir."""
     app = FastAPI(title="Afet Mesh gateway paneli")
     last_post = {}
+
+    if saha:
+        # Saha defteri: testi yürüten kişi olayları (durak, röle kesildi/takıldı ...) Pi'nin saatiyle kaydeder.
+        # Panelde kimlik doğrulama yok; yalnızca 127.0.0.1'de (SSH tüneliyle) açın.
+        @app.post("/api/saha")
+        def api_saha_add(body: FieldNoteIn):
+            if body.kind not in FIELD_KINDS:
+                raise HTTPException(422, "bilinmeyen olay türü")
+            if body.node is not None and not 1 <= body.node <= 31:
+                raise HTTPException(422, "düğüm 1-31 olmalı")
+            if body.dist_m is not None and not 0 <= body.dist_m <= 100_000:
+                raise HTTPException(422, "mesafe 0-100000 m olmalı")
+            if (body.lat is None) != (body.lon is None):
+                raise HTTPException(422, "enlem ve boylam birlikte verilmeli")
+            if body.lat is not None and not (-90 <= body.lat <= 90 and -180 <= body.lon <= 180):
+                raise HTTPException(422, "konum aralık dışı")
+            if len(body.note) > FIELD_NOTE_MAX:
+                raise HTTPException(422, f"not en çok {FIELD_NOTE_MAX} karakter olabilir")
+            if body.kind in ("role_kesildi", "role_takildi", "dugum_acildi", "dugum_kapandi") and body.node is None:
+                raise HTTPException(422, "bu olay için düğüm numarası gerekli")
+            now = clock()
+            nid = db.add_field_note(now, body.kind, body.node, body.dist_m, body.lat, body.lon, body.note.strip())
+            return {"ok": True, "id": nid, "ts": now}
+
+        @app.get("/api/saha")
+        def api_saha_list(limit: int = 50):
+            return {"now": clock(), "kinds": FIELD_KINDS, "notes": db.field_notes(min(max(limit, 1), 500))}
+
+        @app.get("/saha")
+        def saha_page():
+            return FileResponse(os.path.join(STATIC_DIR, "saha.html"))
 
     if portal or mock is not None:
         @app.post("/api/yardim")
@@ -190,6 +235,7 @@ def main():
     ap.add_argument("--db", default=":memory:")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--portal", action="store_true", help="telefondan yardım mesajı kabul eden prototip sayfayı aç (/yardim)")
+    ap.add_argument("--saha", action="store_true", help="saha defteri sayfasını aç (/saha); saha testinde olay kaydı için")
     ap.add_argument("--host", default="127.0.0.1", help="telefondan denemek için 0.0.0.0")
     ap.add_argument("--speed", type=float, default=5.0, help="demo: simülasyon hızı (gerçek zamanın kaç katı)")
     args = ap.parse_args()
@@ -201,7 +247,7 @@ def main():
         mock = MockRadio(db, seed=3)
         clock = mock.clock
         threading.Thread(target=lambda: mock.run(10 ** 9, realtime=True, speed=args.speed), daemon=True).start()
-    uvicorn.run(create_app(db, clock, mock, portal=args.portal), host=args.host, port=args.port, log_level="warning")
+    uvicorn.run(create_app(db, clock, mock, portal=args.portal, saha=args.saha), host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

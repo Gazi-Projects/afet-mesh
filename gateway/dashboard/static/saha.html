@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Afet Mesh - Saha defteri</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#14181f;--muted:#5b6472;--line:#c9cfd9;--accent:#2a78d6;--bad:#c62f2f;--ok:#0e8a4f;--warn:#a65a00}
+@media (prefers-color-scheme:dark){:root{--bg:#101318;--card:#181d25;--ink:#e8ebf0;--muted:#9aa4b2;--line:#364050;--accent:#4a98f0;--bad:#ff6b6b;--ok:#3fd08a;--warn:#f0a040}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:2px 0 2px}
+p.sub{margin:0 0 10px;color:var(--muted);font-size:14px}
+#clock{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-size:14px;margin-bottom:10px}
+#clock.bad{border-color:var(--warn);color:var(--warn);font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid button{min-height:56px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-weight:600}
+.grid button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+label{display:block;margin:12px 0 4px;font-weight:600;font-size:14px}
+input,textarea{width:100%;font:inherit;padding:10px;border:2px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.row{display:flex;gap:8px}
+.row>div{flex:1}
+.send{width:100%;margin-top:14px;min-height:54px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-weight:700;font-size:18px}
+.send:disabled{opacity:.45}
+#out{margin-top:8px;min-height:22px;font-weight:600}
+#out.ok{color:var(--ok)} #out.err{color:var(--bad)}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:14px}
+th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <h1>Saha defteri</h1>
+  <p class="sub">Her olayı anında kaydedin. Saat, Pi'nin saatidir; analiz gateway kayıtlarıyla bunu eşler.</p>
+  <div id="clock">Saat denetleniyor...</div>
+
+  <div class="grid" id="kinds">
+    <button data-kind="durak">Durak (mesafe)</button>
+    <button data-kind="not">Not</button>
+    <button data-kind="role_kesildi">Röle kesildi</button>
+    <button data-kind="role_takildi">Röle geri takıldı</button>
+    <button data-kind="dugum_kapandi">Düğüm kapatıldı</button>
+    <button data-kind="dugum_acildi">Düğüm açıldı</button>
+  </div>
+
+  <div class="row">
+    <div><label for="node">Düğüm no</label><input id="node" type="number" inputmode="numeric" min="1" max="31" placeholder="örn. 2"></div>
+    <div><label for="dist">Mesafe (m)</label><input id="dist" type="number" inputmode="decimal" min="0" placeholder="örn. 250"></div>
+  </div>
+  <label for="note">Not (görüş hattı, hava, anten yönü...)</label>
+  <textarea id="note" rows="2" maxlength="200"></textarea>
+  <div class="row">
+    <div><label for="lat">Enlem (isteğe bağlı)</label><input id="lat" inputmode="decimal" placeholder="39.925000"></div>
+    <div><label for="lon">Boylam</label><input id="lon" inputmode="decimal" placeholder="32.850000"></div>
+  </div>
+  <p class="sub" id="loc">Konum alınmadıysa telefonun harita uygulamasından yazın (6 hane).</p>
+
+  <button class="send" id="send" disabled>Kaydet</button>
+  <div id="out" role="status" aria-live="polite"></div>
+
+  <table><thead><tr><th>Saat</th><th>Olay</th><th>Dgm</th><th>m</th><th>Not</th></tr></thead><tbody id="log"></tbody></table>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let kind = "", kinds = {}, skew = 0;
+const NEED_NODE = new Set(["role_kesildi", "role_takildi", "dugum_acildi", "dugum_kapandi"]);
+
+document.querySelectorAll("#kinds button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("#kinds button").forEach(x => x.setAttribute("aria-pressed", "false"));
+  b.setAttribute("aria-pressed", "true");
+  kind = b.dataset.kind;
+  check();
+}));
+["node", "dist", "note", "lat", "lon"].forEach(id => $(id).addEventListener("input", check));
+
+function check() {
+  let ok = !!kind;
+  if (NEED_NODE.has(kind) && !$("node").value) ok = false;
+  if (kind === "durak" && $("dist").value === "") ok = false;
+  if (kind === "not" && !$("note").value.trim()) ok = false;
+  if (($("lat").value === "") !== ($("lon").value === "")) ok = false;
+  $("send").disabled = !ok;
+}
+
+function hhmmss(ts) { return new Date(ts * 1000).toLocaleTimeString("tr-TR"); }
+
+async function load() {
+  const r = await fetch("/api/saha?limit=30");
+  const j = await r.json();
+  kinds = j.kinds;
+  skew = j.now - Date.now() / 1000;  // Pi saati - bu cihazın saati
+  const big = Math.abs(skew) > 5;
+  $("clock").className = big ? "bad" : "";
+  $("clock").textContent = big
+    ? "Dikkat: Pi saati bu cihazdan " + Math.round(skew) + " sn farklı. Pi saatini güncelleyin (docs/saha-testi.md)."
+    : "Pi saati: " + hhmmss(j.now) + " (bu cihazla uyumlu)";
+  const body = $("log"); body.innerHTML = "";
+  j.notes.forEach(n => {
+    const tr = document.createElement("tr");
+    [hhmmss(n.ts), kinds[n.kind] || n.kind, n.node ?? "", n.dist_m ?? "", n.note || ""].forEach(t => {
+      const td = document.createElement("td"); td.textContent = t; tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+}
+
+// Tarayıcılar konumu yalnızca güvenli bağlamda verir: http://127.0.0.1 (SSH tüneli) çalışır, ağ adresi çalışmaz.
+if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(p => {
+    $("lat").value = p.coords.latitude.toFixed(6);
+    $("lon").value = p.coords.longitude.toFixed(6);
+    $("loc").textContent = "Konum cihazdan alındı (±" + Math.round(p.coords.accuracy) + " m).";
+    check();
+  }, () => {}, {timeout: 8000, maximumAge: 30000});
+}
+
+$("send").addEventListener("click", async () => {
+  $("send").disabled = true;
+  const num = id => $(id).value === "" ? null : Number($(id).value);
+  const body = {kind, node: num("node"), dist_m: num("dist"), lat: num("lat"), lon: num("lon"), note: $("note").value};
+  try {
+    const r = await fetch("/api/saha", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) {
+      $("out").className = "ok"; $("out").textContent = "Kaydedildi: " + hhmmss(j.ts);
+      $("note").value = ""; $("dist").value = "";
+      await load();
+    } else {
+      $("out").className = "err"; $("out").textContent = typeof j.detail === "string" ? j.detail : "Kaydedilemedi.";
+    }
+  } catch (e) {
+    $("out").className = "err"; $("out").textContent = "Panele ulaşılamadı (SSH tüneli açık mı?).";
+  }
+  check();
+});
+
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>
