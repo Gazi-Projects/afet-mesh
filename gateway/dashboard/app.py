@@ -6,9 +6,10 @@ import time
 
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from gateway.dashboard.auth import COOKIE, PanelAuth
 from gateway.receiver.report import HELP_CODES, KIND_NAMES, MAX_TEXT, decode_report, encode_help_report
 
 # Saha defteri olay türleri (sayfadaki düğmelerle aynı)
@@ -60,6 +61,35 @@ def events_since(db, last_msg, last_alarm):
 PORTAL_MIN_GAP_S = 30.0  # aynı istemciden iki yardım mesajı arası (radyo duty cycle'ını korur)
 
 
+class LoginIn(BaseModel):
+    parola: str
+
+
+class AuthMiddleware:
+    """Saf ASGI ara katmanı (akışlı yanıtları, örn. SSE, bozmaz). Giriş yapılmamışsa API'ye 401, sayfaya /giris yönlendirmesi verir."""
+
+    def __init__(self, app, auth, public):
+        self.app, self.auth, self.public = app, auth, set(public)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["path"] in self.public:
+            return await self.app(scope, receive, send)
+        cookie = ""
+        for k, v in scope["headers"]:
+            if k == b"cookie":
+                for part in v.decode("latin-1").split(";"):
+                    name, _, val = part.strip().partition("=")
+                    if name == COOKIE:
+                        cookie = val
+        if self.auth.valid_cookie(cookie):
+            return await self.app(scope, receive, send)
+        if scope["path"].startswith("/api/") or scope["method"] != "GET":
+            resp = JSONResponse({"detail": "giriş gerekli"}, status_code=401)
+        else:
+            resp = RedirectResponse("/giris", status_code=303)
+        await resp(scope, receive, send)
+
+
 class FieldNoteIn(BaseModel):
     kind: str
     node: int | None = None
@@ -77,12 +107,38 @@ class HelpIn(BaseModel):
     lon: float | None = None
 
 
-def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2, saha=False):
+def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2, saha=False, auth=None):
     """portal=True: telefondan yardım mesajı kabul eden prototip uç noktasını açar.
     Gerçek sistemde bu mesaj ESP8266 -> STM32 -> LoRa yolundan gelir (docs/mesaj-arayuzu.md);
     burada aynı biçim (tür 7) üretilip aynı çözücüden geçirilir."""
     app = FastAPI(title="Afet Mesh gateway paneli")
     last_post = {}
+
+    if auth is not None:
+        # Parola koruması: /giris ve giriş API'si açık; portal açıksa mağdurların yardım sayfası da açık kalır.
+        public = ["/giris", "/api/giris"] + (["/yardim", "/api/yardim"] if portal else [])
+        app.add_middleware(AuthMiddleware, auth=auth, public=public)
+
+        @app.get("/giris")
+        def login_page():
+            return FileResponse(os.path.join(STATIC_DIR, "giris.html"))
+
+        @app.post("/api/giris")
+        def api_login(body: LoginIn, request: Request):
+            who = request.client.host if request.client else "?"
+            if auth.locked(who):
+                raise HTTPException(429, "Çok fazla yanlış deneme; birkaç dakika bekleyin")
+            if not auth.check_password(who, body.parola):
+                raise HTTPException(429 if auth.locked(who) else 401, "Parola yanlış")
+            resp = JSONResponse({"ok": True})
+            resp.set_cookie(COOKIE, auth.make_cookie(), max_age=int(auth.ttl_s), httponly=True, samesite="strict")
+            return resp
+
+        @app.post("/api/cikis")
+        def api_logout():
+            resp = JSONResponse({"ok": True})
+            resp.delete_cookie(COOKIE)
+            return resp
 
     if saha:
         # Saha defteri: testi yürüten kişi olayları (durak, röle kesildi/takıldı ...) Pi'nin saatiyle kaydeder.
@@ -280,6 +336,17 @@ def main():
     ap.add_argument("--speed", type=float, default=5.0, help="demo: simülasyon hızı (gerçek zamanın kaç katı)")
     args = ap.parse_args()
 
+    # Parola .env içindeki AFET_PANEL_PAROLA'dır. Ağa açık (127.0.0.1 dışı) çalışırken parola ZORUNLUDUR.
+    password = os.environ.get("AFET_PANEL_PAROLA", "")
+    auth = None
+    if password:
+        try:
+            auth = PanelAuth(password)
+        except ValueError as e:
+            raise SystemExit("HATA: " + str(e))
+    elif args.host not in ("127.0.0.1", "localhost", "::1"):
+        raise SystemExit("HATA: panel ağa açılırken AFET_PANEL_PAROLA (.env) tanımlı olmalı; parolasız panel yalnızca 127.0.0.1'de çalışır.")
+
     db = Database(args.db)
     mock = None
     clock = time.time
@@ -287,7 +354,7 @@ def main():
         mock = MockRadio(db, seed=3)
         clock = mock.clock
         threading.Thread(target=lambda: mock.run(10 ** 9, realtime=True, speed=args.speed), daemon=True).start()
-    uvicorn.run(create_app(db, clock, mock, portal=args.portal, saha=args.saha), host=args.host, port=args.port, log_level="warning")
+    uvicorn.run(create_app(db, clock, mock, portal=args.portal, saha=args.saha, auth=auth), host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

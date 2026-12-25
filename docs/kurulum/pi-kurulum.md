@@ -96,7 +96,7 @@ Elle (`python -u -m gateway.radio.run ...`) çalıştırmadan önce servisi durd
 
 **Saat (RTC yok):** Pi'de gerçek zamanlı saat yoktur; internet olmadan açılışta saat son kapanış anına döner. Gateway açılırken saat veritabanındaki son kayıttan gerideyse uyarı yazar. Sahada saati elle ayarlayın (`sudo date -s "YYYY-MM-DD HH:MM:SS"`). Kalıcı çözüm DS3231 RTC modülüdür (isteğe bağlı; I2C: 3,3 V, SDA = GPIO2, SCL = GPIO3, `/boot/firmware/config.txt` içine `dtoverlay=i2c-rtc,ds3231`). Şu an elimizde RTC modülü yok; alınırsa bu satırla etkinleştirilir.
 
-Panel yalnızca Pi'nin kendi içinde (`127.0.0.1`) dinler, ağa açık değildir (panelde kimlik doğrulama yok). Bilgisayardan açmak için SSH tüneli kullanın: bilgisayarda `ssh -L 8000:127.0.0.1:8000 pi@<Pi adresi>` ile bağlanıp tarayıcıda `http://127.0.0.1:8000` adresini açın. (Köprü hizmeti `afet-bridge`, `.env` içinde uzak sunucu adresi ve API anahtarı tanımlanınca etkinleştirilir.)
+Panel `.env` içindeki `AFET_PANEL_PAROLA` ile korunur (en az 8 karakter; yoksa panel `--host 0.0.0.0` ile başlamayı reddeder, yalnızca `127.0.0.1`'de parolasız açılabilir). Parola yalnızca Pi'deki `.env` dosyasında durur, repoya girmez. Bilgisayardan SSH tüneliyle açmak için: bilgisayarda `ssh -L 8000:127.0.0.1:8000 pi@<Pi adresi>` ile bağlanıp tarayıcıda `http://127.0.0.1:8000` adresini açın. (Köprü hizmeti `afet-bridge`, `.env` içinde uzak sunucu adresi ve API anahtarı tanımlanınca etkinleştirilir.)
 
 ## 7. Kontrol listesi
 - [ ] Pi açılıyor, `ssh` ile bağlanılıyor
@@ -116,3 +116,20 @@ Panel yalnızca Pi'nin kendi içinde (`127.0.0.1`) dinler, ağa açık değildir
 - **Büyük güncelleme:** Yavaş internette (`full-upgrade`, yüzlerce MB) hemen yapılmadı; yalnızca `apt update` ve gerekli paketler kuruldu.
 - **Paneli açma:** `ssh -L 8000:127.0.0.1:8000 pi@<adres>` ile tünel kurulup tarayıcıda `http://127.0.0.1:8000` açıldı. Tünel açıkken Pi'de sunucu durursa tarayıcı `Connection refused` mesajları üretir, zararsızdır.
 - **Parola:** Varsayılan `pi` parolası, Pi bir ağa doğrudan bağlanmadan önce değiştirilmelidir.
+
+## Kurtarma ekibi için Wi-Fi erişim noktası ve panel
+Pi'nin kendi Wi-Fi'ı (`wlan0`) parolalı bir erişim noktası olur; ekibin telefonları buna bağlanıp paneli açar. Ethernet (`eth0`) laptop bağlantısı için olduğu gibi kalır.
+```
+sudo raspi-config nonint do_wifi_country TR
+sudo rfkill unblock wifi
+sudo nmcli device wifi hotspot ifname wlan0 con-name afet-ap ssid AfetMesh password "<Wi-Fi parolası>"
+sudo nmcli connection modify afet-ap connection.autoconnect yes
+```
+Pi adresi bu ağda `10.42.0.1` olur. Panel parolası ayrıdır: `.env` dosyasına `AFET_PANEL_PAROLA=<parola>` yazın, servisi güncelleyin:
+```
+sudo cp gateway/deploy/afet-dashboard.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl restart afet-dashboard
+```
+Telefonda "AfetMesh" ağına bağlanıp tarayıcıda `http://10.42.0.1:8000` açılır, panel parolası istenir. Telefon "internet yok" uyarısı verir; bağlı kalın. Yanlış parolayı 5 kez girenin adresi 5 dakika kilitlenir; oturum 12 saat sürer.
+
+Sınırlar: bağlantı `http`'dir (TLS yok); trafik Wi-Fi WPA2 ile şifrelenir, ama ağın parolasını bilen biri aynı ağdaki başkasının trafiğini dinleyebilir. İki parola (Wi-Fi ve panel) farklı olmalı ve ekip dışına verilmemelidir.
