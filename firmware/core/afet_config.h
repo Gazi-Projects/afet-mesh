@@ -10,6 +10,9 @@
 #define AFET_MAX_PAYLOAD 64
 #define AFET_MAX_FRAME (AFET_HEADER_BYTES + AFET_MAX_PAYLOAD + AFET_TAG_BYTES)
 #define AFET_BROADCAST 255
+/* Gateway'in aşağı yön (ekip yanıtı) kareleri için ayrı kaynak kimliği: kendi sayacı vardır, bu yüzden seyrek gelen
+ * yanıtlarda sayaç sıçraması (jump) olmaz. Düğüm kimlikleri 2..31 olduğundan çakışmaz. */
+#define AFET_DOWNLINK_ID 254
 
 enum { AFET_HELLO = 1, AFET_DATA = 2, AFET_ACK = 3, AFET_RERR = 4 };
 

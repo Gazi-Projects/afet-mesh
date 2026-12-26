@@ -73,6 +73,18 @@ CREATE TABLE IF NOT EXISTS field_notes (
     lat REAL, lon REAL,
     note TEXT
 );
+CREATE TABLE IF NOT EXISTS replies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at REAL NOT NULL,
+    node INTEGER NOT NULL,
+    code INTEGER NOT NULL,
+    eta_min INTEGER NOT NULL DEFAULT 0,
+    text TEXT NOT NULL DEFAULT '',
+    ref_uid TEXT,
+    status TEXT NOT NULL DEFAULT 'queued',
+    detail TEXT,
+    updated_at REAL
+);
 CREATE TABLE IF NOT EXISTS outbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     uid TEXT NOT NULL UNIQUE,
@@ -267,6 +279,27 @@ class Database:
         for r in self._all("SELECT src, last, hist FROM security_state"):
             out.append((r["src"], r["last"], [(c, bytes.fromhex(tag), t) for c, tag, t in json.loads(r["hist"])]))
         return out
+
+    # ---- ekip yanıtları (aşağı yön): panel kuyruğa yazar, gateway radyosu yollar ----
+    def add_reply(self, now, node, code, eta_min=0, text="", ref_uid=None):
+        with self.lock:
+            cur = self.conn.execute(
+                "INSERT INTO replies(created_at, node, code, eta_min, text, ref_uid, updated_at) VALUES (?,?,?,?,?,?,?)",
+                (now, node, code, eta_min, text, ref_uid, now))
+            self.conn.commit()
+            return cur.lastrowid
+
+    def queued_replies(self):
+        return self._all("SELECT * FROM replies WHERE status = 'queued' ORDER BY id")
+
+    def set_reply_status(self, reply_id, status, now, detail=None):
+        with self.lock:
+            self.conn.execute("UPDATE replies SET status = ?, detail = ?, updated_at = ? WHERE id = ?",
+                              (status, detail, now, reply_id))
+            self.conn.commit()
+
+    def replies(self, limit=50):
+        return self._all("SELECT * FROM replies ORDER BY id DESC LIMIT ?", (limit,))
 
     def kv_get(self, key, default=None):
         r = self._one("SELECT value FROM kv WHERE key=?", (key,))

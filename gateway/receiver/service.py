@@ -1,5 +1,6 @@
 import math
 import time
+from dataclasses import replace
 
 from gateway.receiver.db import Database
 from gateway.receiver.report import KIND_NAMES, decode_report
@@ -9,6 +10,10 @@ from sim.security import PersistentCounter, Receiver, Sender
 from sim.wire import decode, encode
 
 GATEWAY_ID = 1
+DOWNLINK_ID = 254          # aşağı yön (ekip yanıtı) kareleri bu kaynak kimliği ve ayrı sayaçla gider (firmware/core/afet_config.h)
+DOWN_ACK_TIMEOUT_S = 1.5   # ilk sekmeden ACK beklenir; gelmezse yeniden gönderilir
+DOWN_MAX_TRIES = 4
+REV_EXPIRE_S = 1800.0      # bu süredir verisi gelmeyen düğüme geri yol kullanılmaz (firmware AFET_REV_EXPIRE_MS ile aynı)
 FLUSH_SECONDS = 5.0
 STILL_ALARM_S = 300  # bu kadar saniye hareketsiz kalan düğüm için alarm (enkaz altında kalmış olabilir)
 
@@ -47,6 +52,10 @@ class Gateway:
             self.tx = Sender(gw_id, key, PersistentCounter(DbDict(db, "gw_counter"), block=64))
         else:
             self.tx = Sender(gw_id, key)
+        # Aşağı yön: kendi sayacı olan ayrı gönderici, geri yol tablosu (düğüm -> son sekme) ve onay bekleyen kareler
+        self.dtx = Sender(DOWNLINK_ID, key, PersistentCounter(DbDict(db, "gw_dl_counter"), block=64) if persist else None)
+        self.rev = {}
+        self.down_pending = {}  # seq -> {"reply": id, "frame": bytes, "tries": n, "deadline": t}
         self._alarm_seen = 0
         self._resync_seen = 0
         self._still_alarmed = set()
@@ -128,10 +137,15 @@ class Gateway:
                 self.db.touch_node(pkt.src, now, rssi, hello=True, snr=snr)
             self._security_log(pkt, status, now)
             return []
+        if pkt.ptype == PacketType.ACK and pkt.next_hop == self.gw_id:
+            self._on_down_ack(pkt, now)
+            return []
         if pkt.ptype != PacketType.DATA or pkt.next_hop != self.gw_id:
             return []
         status, data = self.rx.open(pkt)
         self.db.count_status(status)
+        if status in ("ok", "dup"):
+            self._learn_rev(pkt.src, pkt.last_hop, now)
         out = []
         if status == "ok":
             counter = self.rx.accepted  # kabul edilen paketin kendi sayacı (geç gelende last değil)
@@ -158,6 +172,67 @@ class Gateway:
         elif status == "dup":
             out.append(self._ack(pkt))
         self._security_log(pkt, status, now)
+        return out
+
+    # ---- aşağı yön: ekip yanıtı ----
+    def _learn_rev(self, src, via, now):
+        """Düğümün karesini bize hangi komşu ilettiyse yanıt o yoldan gider (röleler de aynısını yapar)."""
+        self.rev[src] = (via, now)
+        self.db.kv_set(f"rev:{src}", f"{via},{now}")
+
+    def _rev_route(self, node, now):
+        entry = self.rev.get(node)
+        if entry is None:
+            raw = self.db.kv_get(f"rev:{node}")  # yeniden başlatmadan sonra
+            if raw:
+                via, ts = raw.split(",")
+                entry = self.rev[node] = (int(via), float(ts))
+        if entry is None or now - entry[1] >= REV_EXPIRE_S:
+            return None
+        return entry[0]
+
+    def _on_down_ack(self, pkt, now):
+        status, data = self.rx.open(pkt)
+        self.db.count_status("ack_" + status)
+        if status != "ok" or len(data) != 3 or data[0] != DOWNLINK_ID:
+            return
+        seq = (data[1] << 8) | data[2]
+        entry = self.down_pending.pop(seq, None)
+        if entry is not None:
+            self.db.set_reply_status(entry["reply"], "sent", now, "ilk sekme onayladi")
+
+    def poll_replies(self, now=None):
+        """Panelden kuyruğa alınan yanıtları aşağı yön karesine çevirir. Dönüş: yayınlanacak kareler."""
+        now = self.clock() if now is None else now
+        out = []
+        for r in self.db.queued_replies():
+            via = self._rev_route(r["node"], now)
+            if via is None:
+                self.db.set_reply_status(r["id"], "failed", now, "dugumden yakin zamanda veri gelmedi, yol bilinmiyor")
+                continue
+            payload = bytes([8, r["code"], r["eta_min"] & 0xFF, 0]) + (r["text"].encode("utf-8")[:24] if r["code"] == 7 else b"")
+            pkt = self.dtx.seal(r["node"], via, PacketType.DATA, payload)
+            pkt = replace(pkt, last_hop=self.gw_id)  # sekme alanı mühürlü değil; ilk sekmenin ACK'i gateway'e dönsün
+            frame = encode(pkt)
+            self.down_pending[pkt.seq] = {"reply": r["id"], "frame": frame, "tries": 1, "deadline": now + DOWN_ACK_TIMEOUT_S, "via": via}
+            self.db.set_reply_status(r["id"], "sending", now, f"sekme {via}")
+            out.append(frame)
+        return out
+
+    def down_tick(self, now=None):
+        """ACK gelmeyen aşağı yön karelerini yeniden yollar; deneme biterse yanıtı 'failed' yapar."""
+        now = self.clock() if now is None else now
+        out = []
+        for seq, e in list(self.down_pending.items()):
+            if now < e["deadline"]:
+                continue
+            if e["tries"] >= DOWN_MAX_TRIES:
+                del self.down_pending[seq]
+                self.db.set_reply_status(e["reply"], "failed", now, "ilk sekme yanit vermedi")
+                continue
+            e["tries"] += 1
+            e["deadline"] = now + DOWN_ACK_TIMEOUT_S
+            out.append(e["frame"])
         return out
 
     def _security_log(self, pkt, status, now):

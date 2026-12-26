@@ -69,4 +69,9 @@ void afet_receiver_set_resync(afet_receiver_t *r, int on);
 afet_sec_status_t afet_receiver_open(afet_receiver_t *r, afet_packet_t *pkt, uint32_t now_ms, uint8_t *alarm,
                                      uint32_t *counter_out);
 
+/* Başkasına gönderilmiş bir DATA karesini YALNIZCA okur (durum değiştirmez: sayaç, geçmiş ve alarm güncellenmez), böylece
+ * kare sonradan bize gelirse normal işlenir. Çözüldüyse 1 döner, yük plain'e, sayaç *counter_out'a yazılır.
+ * Kaynak bu alıcıya daha önce hiç görünmediyse sayaçın üst 16 biti bilinemez; 0 ve 1 turu denenir. */
+int afet_receiver_peek(const afet_receiver_t *r, const afet_packet_t *pkt, uint8_t *plain, uint32_t *counter_out);
+
 #endif

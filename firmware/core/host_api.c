@@ -1,4 +1,6 @@
 /* Yalnızca bilgisayarda test için: ctypes'ın yapı boyutlarını ve alanları okuyabilmesi için yardımcılar. */
+#include <string.h>
+
 #include "lora_time.h"
 #include "node.h"
 #include "routing.h"
@@ -46,3 +48,28 @@ size_t afet_node_health_pack(const afet_node_t *n, uint32_t uptime_s, uint32_t r
     afet_health_extra_t x = {uptime_s, rx_crc, rx_filtered, faults};
     return afet_health_pack(&n->stats, &x, code, out);
 }
+
+#include "calls.h"
+#include "reply.h"
+
+size_t afet_sizeof_calls(void) { return sizeof(afet_calls_t); }
+
+/* i. satırı okur: f[0..5] = kullanımda, kaynak, kod, kişi, konum var, düğüm konumu */
+void afet_call_get(const afet_calls_t *l, int i, uint8_t *f, int32_t *lat, int32_t *lon, char *text, uint32_t *t_ms,
+                   uint32_t *counter)
+{
+    const afet_call_t *c = &l->c[i];
+    f[0] = c->used;
+    f[1] = c->src;
+    f[2] = c->code;
+    f[3] = c->people;
+    f[4] = c->has_pos;
+    f[5] = c->node_pos;
+    *lat = c->lat_udeg;
+    *lon = c->lon_udeg;
+    memcpy(text, c->text, sizeof(c->text));
+    *t_ms = c->t_ms;
+    *counter = c->counter;
+}
+
+size_t afet_sizeof_reply(void) { return sizeof(afet_reply_t); }

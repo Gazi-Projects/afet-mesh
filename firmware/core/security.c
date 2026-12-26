@@ -275,3 +275,35 @@ afet_sec_status_t afet_receiver_open(afet_receiver_t *r, afet_packet_t *pkt, uin
     }
     return AFET_SEC_BAD_TAG;
 }
+
+int afet_receiver_peek(const afet_receiver_t *r, const afet_packet_t *pkt, uint8_t *plain, uint32_t *counter_out)
+{
+    uint8_t nonce[AFET_CCM_NONCE], aad[5];
+    const afet_peer_t *peer = NULL;
+    for (int i = 0; i < AFET_MAX_SRC; i++) {
+        if (r->peers[i].used && r->peers[i].src == pkt->src) {
+            peer = &r->peers[i];
+            break;
+        }
+    }
+    uint32_t base = (peer && peer->has_last) ? (peer->last & ~0xFFFFu) : 0;
+    uint32_t cands[3];
+    int n = 0;
+    cands[n++] = base | pkt->seq;
+    cands[n++] = (base | pkt->seq) + 0x10000u;
+    if (base) {
+        cands[n++] = (base | pkt->seq) - 0x10000u;
+    }
+    aad_for(aad, pkt);
+    for (int k = 0; k < n; k++) {
+        nonce_for(nonce, pkt->src, pkt->ptype, cands[k]);
+        if (afet_ccm_open(&r->ccm, nonce, aad, sizeof(aad), pkt->payload, pkt->payload_len, pkt->tag,
+                          plain) == 0) {
+            if (counter_out) {
+                *counter_out = cands[k];
+            }
+            return 1;
+        }
+    }
+    return 0;
+}

@@ -10,6 +10,8 @@
 #define AFET_MAX_TXQ 8
 #define AFET_MAX_NEIGH 16
 #define AFET_NEVER 0xFFFFFFFFu
+#define AFET_REV_MAX 32                      /* geri yön tablosu: düğüm kimliği < 32 */
+#define AFET_REV_EXPIRE_MS (30u * 60u * 1000u) /* bu süredir görülmeyen kaynağa geri yol kullanılmaz */
 
 /* Radyo soyutlaması (radio_if): UART sahte radyo da, gerçek LoRa sürücüsü de bu arayüzü doldurur. */
 typedef struct {
@@ -21,6 +23,12 @@ typedef struct {
 
 typedef void (*afet_deliver_fn)(void *ctx, uint8_t src, const uint8_t *payload, size_t len, uint32_t counter,
                                 uint32_t now_ms);
+
+/* Gateway'den bize (dst = biz) gelen aşağı yön yükü (ekip yanıtı). counter: gateway aşağı yön sayacı. */
+typedef void (*afet_downlink_fn)(void *ctx, const uint8_t *payload, size_t len, uint32_t counter, uint32_t now_ms);
+/* Başkasının DATA'sı: bizden geçerken ya da yalnızca menzilde duyulurken çözülmüş yük (yalnız okuma). */
+typedef void (*afet_overhear_fn)(void *ctx, uint8_t src, const uint8_t *payload, size_t len, uint32_t counter,
+                                 uint32_t now_ms);
 
 /* Kendi gönderdiğimiz DATA'nın sonucu: delivered = 1 ACK geldi, 0 yeniden denemeler bitti veya yol kalmadı */
 typedef void (*afet_result_fn)(void *ctx, uint16_t seq, int delivered);
@@ -76,6 +84,12 @@ typedef struct {
     void *deliver_ctx;
     afet_result_fn on_result;
     void *on_result_ctx;
+    afet_downlink_fn on_downlink;
+    void *on_downlink_ctx;
+    afet_overhear_fn on_overhear;
+    void *on_overhear_ctx;
+    uint8_t rev_hop[AFET_REV_MAX];  /* kaynak -> o kaynağın karesini bize ileten komşu (0 = yok): aşağı yön için geri yol */
+    uint32_t rev_ms[AFET_REV_MAX];
     uint16_t last_sent_seq; /* afet_node_send_data'nın son kullandığı sıra numarası */
     afet_sender_t sender;
     afet_receiver_t receiver;
@@ -96,6 +110,8 @@ void afet_node_init(afet_node_t *n, uint8_t id, uint8_t is_gateway, const afet_n
                     afet_persist_fn persist, void *persist_ctx, uint32_t now_ms);
 void afet_node_set_deliver(afet_node_t *n, afet_deliver_fn fn, void *ctx);
 void afet_node_set_on_result(afet_node_t *n, afet_result_fn fn, void *ctx);
+void afet_node_set_on_downlink(afet_node_t *n, afet_downlink_fn fn, void *ctx);
+void afet_node_set_on_overhear(afet_node_t *n, afet_overhear_fn fn, void *ctx);
 /* Radyo SNR'ı biliyorsa, afet_node_on_rx'ten hemen önce çağrılır; yalnızca o çağrı için geçerlidir. */
 void afet_node_set_rx_snr(afet_node_t *n, float snr_db);
 void afet_node_on_rx(afet_node_t *n, const uint8_t *raw, size_t len, float rssi_dbm, uint32_t now_ms);

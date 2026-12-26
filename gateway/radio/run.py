@@ -40,6 +40,7 @@ class Link:
         self.queue = deque(maxlen=16)
         self.next_hello = 0.0
         self.next_health = 1.0
+        self.next_reply = 0.0
         self.radio_ok = True
         self.stats = {"rx": 0, "tx": 0, "crc_error": 0, "duty_wait": 0, "filtered": 0, "faults": 0}
 
@@ -77,6 +78,10 @@ class Link:
         if now >= self.next_hello:
             self.queue.append(self.gateway.hello_frame())
             self.next_hello = now + self.hello_period
+        if now >= self.next_reply:  # panelden gelen ekip yanıtları ve onay bekleyen aşağı yön kareleri
+            self.next_reply = now + 1.0
+            self.queue.extend(self.gateway.poll_replies())
+            self.queue.extend(self.gateway.down_tick())
         if self.radio_ok:
             self._send(now)
         return event

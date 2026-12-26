@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#define OFF_SRC 0
 #define OFF_NEXT_HOP 2
 #define OFF_TTL 6
 #define OFF_LAST_HOP 7
@@ -52,6 +53,18 @@ void afet_node_set_on_result(afet_node_t *n, afet_result_fn fn, void *ctx)
 {
     n->on_result = fn;
     n->on_result_ctx = ctx;
+}
+
+void afet_node_set_on_downlink(afet_node_t *n, afet_downlink_fn fn, void *ctx)
+{
+    n->on_downlink = fn;
+    n->on_downlink_ctx = ctx;
+}
+
+void afet_node_set_on_overhear(afet_node_t *n, afet_overhear_fn fn, void *ctx)
+{
+    n->on_overhear = fn;
+    n->on_overhear_ctx = ctx;
 }
 
 void afet_node_kill(afet_node_t *n)
@@ -263,9 +276,67 @@ static void handle_hello(afet_node_t *n, afet_packet_t *p, float rssi, float snr
     }
 }
 
+/* Kaynağın karesini bize hangi komşu ilettiyse onu kaydeder: gateway'den o kaynağa dönen yanıt aynı yoldan gider. */
+static void rev_learn(afet_node_t *n, uint8_t src, uint8_t via, uint32_t now_ms)
+{
+    if (src < AFET_REV_MAX && src != n->id && via != 0) {
+        n->rev_hop[src] = via;
+        n->rev_ms[src] = now_ms;
+    }
+}
+
+static uint8_t rev_lookup(const afet_node_t *n, uint8_t dst, uint32_t now_ms)
+{
+    if (dst >= AFET_REV_MAX || n->rev_hop[dst] == 0 || now_ms - n->rev_ms[dst] >= AFET_REV_EXPIRE_MS) {
+        return 0;
+    }
+    return n->rev_hop[dst];
+}
+
+/* Başkasına giden bir DATA'yı yalnızca okur (durumu bozmaz); duyduğumuz çağrılar ekranda listelenir. */
+static void overhear(afet_node_t *n, const afet_packet_t *p, uint32_t now_ms)
+{
+    if (!n->on_overhear || n->is_gateway || p->src == AFET_DOWNLINK_ID) {
+        return;
+    }
+    uint8_t plain[AFET_MAX_PAYLOAD];
+    uint32_t counter = 0;
+    if (afet_receiver_peek(&n->receiver, p, plain, &counter)) {
+        n->on_overhear(n->on_overhear_ctx, p->src, plain, p->payload_len, counter, now_ms);
+    }
+}
+
+/* Gateway'in aşağı yön karesi: bize gelmişse teslim edilir, değilse geri yol tablosundaki komşuya iletilir. */
+static void handle_downlink(afet_node_t *n, afet_packet_t *p, const uint8_t *raw, size_t len, uint32_t counter,
+                            uint32_t now_ms)
+{
+    if (p->dst == n->id) {
+        if (n->on_downlink) {
+            n->on_downlink(n->on_downlink_ctx, p->payload, p->payload_len, counter, now_ms);
+        }
+        return;
+    }
+    if (n->is_gateway || p->ttl <= 1) {
+        n->stats.drop_ttl++;
+        return;
+    }
+    uint8_t nh = rev_lookup(n, p->dst, now_ms);
+    if (!nh) {
+        n->stats.drop_no_route++;
+        return;
+    }
+    uint8_t fwd[AFET_MAX_FRAME];
+    memcpy(fwd, raw, len);
+    fwd[OFF_NEXT_HOP] = nh;
+    fwd[OFF_TTL] = (uint8_t)(p->ttl - 1);
+    fwd[OFF_LAST_HOP] = n->id;
+    send_tracked(n, p->src, p->seq, fwd, (uint8_t)len, now_ms);
+}
+
 static void handle_data(afet_node_t *n, afet_packet_t *p, const uint8_t *raw, size_t len, uint32_t now_ms)
 {
     if (p->next_hop != n->id) {
+        overhear(n, p, now_ms);
         return;
     }
     uint8_t alarm = 0;
@@ -280,12 +351,20 @@ static void handle_data(afet_node_t *n, afet_packet_t *p, const uint8_t *raw, si
     if (st == AFET_SEC_DUP) {
         return;
     }
+    if (p->src == AFET_DOWNLINK_ID) {
+        handle_downlink(n, p, raw, len, counter, now_ms);
+        return;
+    }
+    rev_learn(n, p->src, p->last_hop, now_ms);
     if (n->is_gateway) {
         n->stats.delivered++;
         if (n->deliver) {
             n->deliver(n->deliver_ctx, p->src, p->payload, p->payload_len, counter, now_ms);
         }
         return;
+    }
+    if (n->on_overhear) {
+        n->on_overhear(n->on_overhear_ctx, p->src, p->payload, p->payload_len, counter, now_ms);
     }
     if (p->ttl <= 1) {
         n->stats.drop_ttl++;
@@ -399,7 +478,8 @@ static void pending_timeout(afet_node_t *n, afet_pending_t *e, uint32_t now_ms)
         }
         return;
     }
-    if (!n->routing.route.valid) {
+    int down = e->frame[OFF_SRC] == AFET_DOWNLINK_ID; /* aşağı yön karesinin sonraki hop'u gateway yolu değil, geri yoldur */
+    if (!down && !n->routing.route.valid) {
         if (e->origin == n->id && n->on_result) {
             n->on_result(n->on_result_ctx, e->seq, 0);
         }
@@ -408,7 +488,9 @@ static void pending_timeout(afet_node_t *n, afet_pending_t *e, uint32_t now_ms)
         return;
     }
     n->stats.retx++;
-    e->frame[OFF_NEXT_HOP] = n->routing.route.next_hop;
+    if (!down) {
+        e->frame[OFF_NEXT_HOP] = n->routing.route.next_hop;
+    }
     e->frame[OFF_LAST_HOP] = n->id;
     e->tries++;
     e->deadline_ms = now_ms + n->cfg.ack_timeout_ms;

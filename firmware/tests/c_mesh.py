@@ -22,6 +22,8 @@ BUSY = C.CFUNCTYPE(C.c_int, vp)
 RAND = C.CFUNCTYPE(u32, vp)
 DELIVER = C.CFUNCTYPE(None, vp, u8, C.POINTER(u8), C.c_size_t, u32, u32)
 PERSIST = C.CFUNCTYPE(None, vp, u32)
+DOWNLINK = C.CFUNCTYPE(None, vp, C.POINTER(u8), C.c_size_t, u32, u32)
+OVERHEAR = C.CFUNCTYPE(None, vp, u8, C.POINTER(u8), C.c_size_t, u32, u32)
 
 
 class RadioIf(C.Structure):
@@ -40,6 +42,8 @@ def setup_node_api(lib):
     lib.afet_node_default_cfg.argtypes = [C.POINTER(NodeCfg)]
     lib.afet_node_init.argtypes = [vp, u8, u8, C.POINTER(NodeCfg), C.POINTER(RadioIf), C.c_char_p, u32, PERSIST, vp, u32]
     lib.afet_node_set_deliver.argtypes = [vp, DELIVER, vp]
+    lib.afet_node_set_on_downlink.argtypes = [vp, DOWNLINK, vp]
+    lib.afet_node_set_on_overhear.argtypes = [vp, OVERHEAR, vp]
     lib.afet_node_on_rx.argtypes = [vp, C.c_char_p, C.c_size_t, C.c_float, u32]
     lib.afet_node_tick.argtypes = [vp, u32]
     lib.afet_node_send_data.argtypes = [vp, C.c_char_p, C.c_size_t, u32]
@@ -58,6 +62,8 @@ class CNode:
         self.rng = random.Random(seed * 1000 + self.id)
         self.buf = C.create_string_buffer(lib.afet_sizeof_node())
         self.delivered = []
+        self.downlinks = []   # gateway'den bize gelen aşağı yön yükleri (ekip yanıtı)
+        self.overheard = []   # çağrı listesi için: duyulan/aktarılan başkalarının DATA yükleri (src, yük, sayaç)
         self.flash = {}
         self.armed = set()
         cfg = NodeCfg()
@@ -73,6 +79,10 @@ class CNode:
         lib.afet_node_init(self.buf, self.id, 1 if node.is_gateway else 0, C.byref(cfg), C.byref(rif), key, 0,
                            self._persist, None, 0)
         lib.afet_node_set_deliver(self.buf, self._deliver, None)
+        self._down = DOWNLINK(lambda _c, p, n, c, t: self.downlinks.append((C.string_at(p, n), c, t)))
+        self._over = OVERHEAR(lambda _c, s, p, n, c, t: self.overheard.append((s, C.string_at(p, n), c, t)))
+        lib.afet_node_set_on_downlink(self.buf, self._down, None)
+        lib.afet_node_set_on_overhear(self.buf, self._over, None)
         radio.attach(self.id, self._on_air)
         self._arm()
 
