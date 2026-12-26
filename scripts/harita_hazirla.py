@@ -54,7 +54,8 @@ def latest_build(days=14, opener=urllib.request.urlopen):
     for back in range(days):
         url = BUILD_URL.format((today - datetime.timedelta(days=back)).strftime("%Y%m%d"))
         try:
-            req = urllib.request.Request(url, method="HEAD")
+            # sunucu varsayılan Python istemcisini 403 ile reddeder; kendi adımızı bildiriyoruz
+            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "afet-mesh-harita/1.0"})
             with opener(req, timeout=20) as r:
                 if r.status == 200:
                     return url
