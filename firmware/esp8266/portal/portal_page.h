@@ -35,6 +35,8 @@ p.sub{margin:0;color:var(--muted);font-size:15px}
 .step{display:flex;align-items:center;gap:10px;margin:22px 0 10px;font-weight:700;font-size:17px}
 .step b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:14px}
 .step small{font-weight:400;color:var(--muted);font-size:14px}
+.tip{margin:-4px 0 12px;font-size:14.5px;color:var(--muted)}
+.tip b{color:var(--ink)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .grid button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:92px;padding:10px 6px;
   border:2px solid var(--line);border-radius:14px;background:var(--soft);color:var(--ink);font:inherit;font-weight:600;font-size:16px;line-height:1.2;cursor:pointer}
@@ -95,6 +97,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <div id="netmsg" aria-live="polite"></div>
 
     <div class="step"><b>1</b>Durumunuz nedir?</div>
+    <p class="tip">Birden fazlası geçerliyse <b>en acil olanı</b> seçin, diğerini kısa nota yazın (örn. "yaralı var").</p>
     <div class="grid" id="codes" role="group" aria-label="Durum">
       <button data-code="4" class="urgent" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><path d="M4 21V8l8-5 8 5v13"/><path d="M3 21h18M9 21v-6h6v6"/><path d="m14 9-3 3 2 1-2 3"/></svg>Enkaz altındayım</button>
       <button data-code="3" class="urgent" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>Yaralı var</button>
