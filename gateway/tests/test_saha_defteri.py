@@ -92,6 +92,7 @@ def test_pmtiles_range(tmp_path, monkeypatch):
     f = tmp_path / "harita.pmtiles"
     f.write_bytes(bytes(range(256)) * 4)  # 1024 bayt
     c, _, _ = _client(saha=False)
+    monkeypatch.setattr(dash, "PMTILES_PATH", str(tmp_path / "yok.pmtiles"))
     assert c.head("/harita.pmtiles").status_code == 404  # dosya yok
     monkeypatch.setattr(dash, "PMTILES_PATH", str(f))
     h = c.head("/harita.pmtiles")
