@@ -228,9 +228,16 @@ def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2, saha
         return db.health_latest()
 
     @app.get("/api/messages")
-    def api_messages(limit: int = 50, after_id: int = 0):
+    def api_messages(limit: int = 50, after_id: int = 0, kinds: str = ""):
+        # kinds: virgülle ayrılmış tür adları (ör. "yardım,SOS"); boşsa tüm mesajlar
         limit = max(1, min(limit, 500))
-        return [{**m, "kind_name": KIND_NAMES.get(m["kind"], "?")} for m in db.messages(limit, after_id)]
+        wanted = None
+        if kinds:
+            by_name = {v: k for k, v in KIND_NAMES.items()}
+            wanted = [by_name[n] for n in kinds.split(",") if n in by_name]
+            if not wanted:
+                return []
+        return [{**m, "kind_name": KIND_NAMES.get(m["kind"], "?")} for m in db.messages(limit, after_id, wanted)]
 
     @app.get("/api/alarms")
     def api_alarms(limit: int = 30):

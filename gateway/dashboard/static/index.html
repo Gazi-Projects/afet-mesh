@@ -3,57 +3,99 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#16232f">
 <title>Afet Mesh Paneli</title>
 <link rel="stylesheet" href="/static/vendor/leaflet.css">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-  <div class="brand"><span class="logo" aria-hidden="true">◈</span> Afet Mesh Ağı <small>gateway paneli</small></div>
-  <div class="chips" id="chips" aria-live="polite"></div>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M8 22 16 8l8 14Z M16 8v9 M8 22l8-5 8 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" opacity=".55"/>
+      <circle cx="16" cy="8" r="3.2"/><circle cx="8" cy="22" r="3.2"/><circle cx="24" cy="22" r="3.2"/><circle cx="16" cy="17" r="2.4" class="hub"/>
+    </svg>
+    <div>
+      <div class="title">Afet Mesh</div>
+      <div class="subtitle">Kurtarma ekibi paneli</div>
+    </div>
+  </div>
+  <div class="top-right">
+    <span class="live" id="live"><i></i><span id="live-text">Bağlanılıyor</span></span>
+    <span class="clock" id="clock"></span>
+  </div>
 </header>
 
-<div id="alarmbar" class="alarmbar" hidden role="alert"></div>
+<!-- Tek bakışta durum: ağ çalışıyor mu, acil çağrı var mı -->
+<section id="status" class="hero" role="status" aria-live="polite">
+  <div class="hero-icon" id="status-icon"></div>
+  <div class="hero-text">
+    <div class="hero-main" id="status-main">Bağlanılıyor…</div>
+    <div class="hero-sub" id="status-sub"></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><span class="stat-num" id="st-nodes">–</span><span class="stat-label">bağlı düğüm</span></div>
+    <div class="stat urgent-stat" id="st-urgent-box"><span class="stat-num" id="st-urgent">0</span><span class="stat-label">acil çağrı</span></div>
+    <div class="stat"><span class="stat-num" id="st-last">–</span><span class="stat-label">son mesaj</span></div>
+  </div>
+</section>
+<div id="security" class="security" hidden role="alert"></div>
 
 <main>
+  <section class="card help-card">
+    <div class="card-head">
+      <h2><span class="h-icon" data-icon="lifebuoy"></span>Yardım çağrıları</h2>
+      <span class="count" id="helpcount"></span>
+    </div>
+    <ul id="help" class="help"></ul>
+    <div class="empty" id="help-empty">
+      <span class="empty-icon" data-icon="check"></span>
+      <b>Şu an yardım çağrısı yok</b>
+      <span>Yeni çağrı gelince burada en üstte görünür.</span>
+    </div>
+  </section>
+
   <section class="card map-card">
     <div class="card-head">
-      <h2>Harita</h2>
-      <div class="tabs" role="tablist">
+      <h2><span class="h-icon" data-icon="map"></span>Harita</h2>
+      <div class="tabs" role="tablist" id="tabs" hidden>
         <button id="tab-geo" role="tab" aria-selected="true">Gerçek harita</button>
         <button id="tab-grid" role="tab" aria-selected="false">Izgara (metre)</button>
       </div>
+    </div>
+    <div class="map-wrap">
+      <div id="geomap" aria-label="Düğümlerin ve yardım çağrılarının konumu"></div>
+      <div id="map" aria-label="Düğümlerin gateway'e göre konumu (metre)" hidden></div>
       <div class="legend">
-        <span><i class="dot canli"></i> canlı</span>
-        <span><i class="dot gecikmis"></i> gecikmiş</span>
-        <span><i class="dot kayip"></i> kayıp</span>
-        <span><i class="ring"></i> SOS</span>
-        <span><i class="gw"></i> gateway</span>
-        <span><i class="ring"></i> acil mesaj</span>
+        <span><i class="dot canli"></i>Düğüm</span>
+        <span><i class="dot kayip"></i>Haber yok</span>
+        <span><i class="ring"></i>Acil çağrı</span>
+        <span><i class="gw"></i>Gateway</span>
       </div>
     </div>
-    <div id="geomap" aria-label="Düğümlerin ve yardım mesajlarının GPS konumu"></div>
-    <div id="map" aria-label="Düğümlerin gateway'e göre konumu (metre)" hidden></div>
-    <p class="note" id="mapnote">Mesaja tıklayınca harita o konuma gider. Konumu yalnızca GPS'li düğümler ve yardım mesajları verir. Kesikli daire yaklaşık konumdur (düğümün Wi-Fi menzili kadar belirsiz).</p>
+    <p class="note" id="mapnote">Bir çağrıya dokununca harita o konuma gider. Kesikli daire konumun yaklaşık olduğunu gösterir.</p>
   </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Düğümler</h2><span class="muted" id="nodecount"></span></div>
-    <table id="nodetable">
-      <thead><tr><th>Düğüm</th><th>Durum</th><th>Pil</th><th>Konum (m)</th><th>Son görülme</th><th>Mesaj</th></tr></thead>
-      <tbody></tbody>
-    </table>
+  <section class="card nodes-card">
+    <div class="card-head">
+      <h2><span class="h-icon" data-icon="radio"></span>Düğümler</h2>
+      <span class="count" id="nodecount"></span>
+    </div>
+    <ul id="nodes" class="nodes"></ul>
   </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Mesajlar</h2><span class="muted">canlı akış; konumlu mesaja tıklayın</span></div>
+  <details class="card tech" id="tech">
+    <summary><span class="h-icon" data-icon="sliders"></span>Teknik ayrıntılar <span class="muted">teknik ekip için</span></summary>
+    <div class="chips" id="chips"></div>
+
+    <h3>Tüm mesajlar</h3>
+    <p class="muted">Düğümlerin kendiliğinden gönderdiği rutin raporlar da burada. Kurtarma için önemli olanlar yukarıda, "Yardım çağrıları" bölümünde.</p>
     <ul id="feed" class="feed"></ul>
-  </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Güvenlik olayları</h2><span class="muted" id="alarmcount"></span></div>
+    <h3>Güvenlik olayları <span class="muted" id="alarmcount"></span></h3>
+    <p class="muted">Gateway'in çözemediği ya da şüpheli bulduğu paketler. Ara sıra "çözülemeyen paket" görülmesi normaldir (radyo parazitiyle bozulan paket). Sürekli artıyorsa veya klon uyarısı çıkarsa teknik ekibe haber verin.</p>
     <ul id="alarms" class="feed"></ul>
-  </section>
+  </details>
 
   <section class="card demo" id="demo" hidden>
     <div class="card-head"><h2>Demo kontrolleri</h2><span class="muted">yalnızca sahte radyo modunda</span></div>
@@ -68,6 +110,8 @@
     </div>
   </section>
 </main>
+
+<footer class="foot">Afet Mesh Ağı · LoRa 433 MHz · harita © OpenStreetMap</footer>
 
 <script src="/static/vendor/leaflet.js"></script>
 <script src="/static/vendor/protomaps-leaflet.js"></script>
