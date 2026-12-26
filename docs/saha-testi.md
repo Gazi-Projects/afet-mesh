@@ -1,6 +1,6 @@
 # Saha testi kılavuzu
 
-Açık alanda menzil, teslim oranı, kendini onarma ve pil süresi ölçümlerini yapmak için kontrol listesi ve prosedür. Amaç, sahaya çıkmadan önce her şeyin masada doğrulanmış olması ve sahada yalnızca ölçüm yapılmasıdır.
+Açık alanda menzil, teslim oranı, kendini onarma ve pil süresi ölçümlerini yapmak için kontrol listesi ve prosedür. Görev dağılımı ve günün sırası: [saha-gunu.md](saha-gunu.md). Bağlantılar: [kurulum/baglantilar.md](kurulum/baglantilar.md). Amaç, sahaya çıkmadan önce her şeyin masada doğrulanmış olması ve sahada yalnızca ölçüm yapılmasıdır.
 
 ## 1. Neyi ölçüyoruz
 
@@ -102,7 +102,7 @@ cd ~/afet-mesh && git pull
 sudo cp gateway/deploy/afet-dashboard.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl restart afet-dashboard
 ```
-Sonra **bilgisayarda PowerShell** ile tünel: `ssh -L 8000:127.0.0.1:8000 pi@<adres>`, tarayıcıda `http://127.0.0.1:8000/saha`. Sayfa bilgisayarın tarayıcısından açılır (telefondan değil): panelde kimlik doğrulama yoktur, bu yüzden ağa açılmaz, yalnızca `127.0.0.1`'de kalır. Konum kutuları bilgisayarda boş kalabilir; telefonun harita uygulamasından enlem/boylamı okuyup yazın. Sayfanın üstünde Pi saati ile cihaz saati arasındaki fark görünür; 5 sn'den büyükse Pi saatini güncelleyin.
+Sonra **bilgisayarda PowerShell** ile tünel: `ssh -L 8000:127.0.0.1:8000 pi@<adres>`, tarayıcıda `http://127.0.0.1:8000/saha`. Panel parolayla korunduğu için sayfa Pi'nin "AfetMesh" Wi-Fi ağına bağlı telefondan da açılır: `http://10.42.0.1:8000/saha` ([kurulum/pi-kurulum.md](kurulum/pi-kurulum.md), Wi-Fi erişim noktası). Konum kutuları bilgisayarda boş kalabilir; telefonun harita uygulamasından enlem/boylamı okuyup yazın. Sayfanın üstünde Pi saati ile cihaz saati arasındaki fark görünür; 5 sn'den büyükse Pi saatini güncelleyin.
 
 Kullanım: olay düğmesini seçin, düğüm numarasını ve gerekiyorsa mesafeyi yazın, Kaydet'e basın.
 - **Durak (mesafe):** düğüm no + mesafe (m). Düğümü durağa koyduktan sonra 1-2 dk bekleyip kaydedin; analiz kayıt anından 30 sn öncesi ile 90 sn sonrasını alır.
