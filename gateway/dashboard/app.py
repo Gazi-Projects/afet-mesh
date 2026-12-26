@@ -20,6 +20,8 @@ FIELD_NOTE_MAX = 200
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 PMTILES_PATH = os.environ.get("AFET_HARITA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "harita.pmtiles")
 PMTILES_MAX_CHUNK = 8 * 1024 * 1024
+# Afetzedenin gördüğü sayfa: düğümdeki ESP8266 ile aynı dosya (tek kaynak, iki yerde aynı görünüm)
+PORTAL_PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "firmware", "esp8266", "portal", "portal_page.html")
 ALIVE_S = 60.0
 STALE_S = 150.0
 
@@ -116,7 +118,7 @@ def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2, saha
 
     if auth is not None:
         # Parola koruması: /giris ve giriş API'si açık; portal açıksa mağdurların yardım sayfası da açık kalır.
-        public = ["/giris", "/api/giris"] + (["/yardim", "/api/yardim"] if portal else [])
+        public = ["/giris", "/api/giris"] + (["/yardim", "/api/yardim", "/gonder", "/durum", "/yol"] if portal else [])
         app.add_middleware(AuthMiddleware, auth=auth, public=public)
 
         @app.get("/giris")
@@ -172,21 +174,21 @@ def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2, saha
             return FileResponse(os.path.join(STATIC_DIR, "saha.html"))
 
     if portal or mock is not None:
-        @app.post("/api/yardim")
-        def api_yardim(body: HelpIn, request: Request):
+        def accept_help(code, people, text, lat, lon, request):
+            """Yardım mesajını doğrular, tür 7 olarak kodlayıp çözücüden geçirir ve veritabanına yazar."""
             now = clock()
             who = request.client.host if request.client else "?"
             if now - last_post.get(who, -1e9) < PORTAL_MIN_GAP_S:
                 raise HTTPException(429, "Biraz bekleyin, yeni mesaj için süre dolmadı")
-            if body.code not in HELP_CODES:
+            if code not in HELP_CODES:
                 raise HTTPException(422, "bilinmeyen durum kodu")
-            if not 1 <= body.people <= 255:
+            if not 1 <= people <= 255:
                 raise HTTPException(422, "kişi sayısı 1-255 olmalı")
-            if len(body.text.encode("utf-8")) > MAX_TEXT:
+            if len(text.encode("utf-8")) > MAX_TEXT:
                 raise HTTPException(422, f"metin en çok {MAX_TEXT} bayt olabilir")
-            pos = body.lat is not None and body.lon is not None
-            raw = encode_help_report(body.code, body.people, round(body.lat * 1e6) if pos else None,
-                                     round(body.lon * 1e6) if pos else None, False, body.text)
+            pos = lat is not None and lon is not None
+            raw = encode_help_report(code, people, round(lat * 1e6) if pos else None,
+                                     round(lon * 1e6) if pos else None, False, text)
             try:
                 report = decode_report(raw)
             except ValueError as e:
@@ -196,11 +198,49 @@ def create_app(db, clock=time.time, mock=None, portal=False, portal_node=2, saha
             uid = f"portal:{int(now * 1000)}"
             db.insert_message(uid, portal_node, 0, now, report)
             db.touch_node(portal_node, now, report=report)
+
+        @app.post("/api/yardim")
+        def api_yardim(body: HelpIn, request: Request):
+            accept_help(body.code, body.people, body.text, body.lat, body.lon, request)
             return {"ok": True, "durum": "gateway'e iletildi (prototip)"}
+
+        # Düğümdeki ESP8266 ile aynı uç noktalar: afetzede sayfası (portal_page.html) her iki yerde de aynen çalışır.
+        sent_seq = [0]
+
+        @app.post("/gonder")
+        async def portal_send(request: Request):
+            from urllib.parse import parse_qs
+            form = parse_qs((await request.body()).decode("utf-8", "replace"))
+
+            def arg(k):
+                return (form.get(k) or [""])[0]
+            try:
+                code, people = int(arg("kod")), int(arg("kisi") or 1)
+            except ValueError:
+                return JSONResponse({"ok": False, "hata": "Durum seçilmedi"}, status_code=422)
+            try:
+                lat, lon = float(arg("lat")), float(arg("lon"))
+            except ValueError:
+                lat = lon = None
+            try:
+                accept_help(code, people, arg("not").strip(), lat, lon, request)
+            except HTTPException as e:
+                return JSONResponse({"ok": False, "hata": e.detail}, status_code=e.status_code)
+            sent_seq[0] = (sent_seq[0] + 1) % 256
+            return {"ok": True, "seq": sent_seq[0]}
+
+        @app.get("/durum")
+        def portal_status(seq: int = 0):
+            return {"durum": 2}  # Pi'ye doğrudan yazıldı: "ekibe ulaştı"
+
+        @app.get("/yol")
+        def portal_route():
+            return {"stm": 1, "yol": 1, "bekleyen": 0}
 
         @app.get("/yardim")
         def yardim_page():
-            return FileResponse(os.path.join(STATIC_DIR, "yardim.html"))
+            page = PORTAL_PAGE if os.path.isfile(PORTAL_PAGE) else os.path.join(STATIC_DIR, "yardim.html")
+            return FileResponse(page, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/nodes")
     def api_nodes():

@@ -100,3 +100,23 @@ def test_cihaz_kodlari_cozulur_ama_portal_kabul_etmez():
     import pytest
     with pytest.raises(ValueError):
         decode_report(encode_help_report(10))
+
+
+def test_esp_uyumlu_uc_noktalar():
+    """Afetzede sayfası düğümdeki ESP8266 ile aynı /gonder, /durum, /yol uç noktalarını kullanır."""
+    c, db, t = _client()
+    assert c.get("/yol").json() == {"stm": 1, "yol": 1, "bekleyen": 0}
+    assert "Gönder" in c.get("/yardim").text
+    r = c.post("/gonder", content="kod=3&kisi=2&not=mavi+bina&lat=39.9&lon=32.8",
+               headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert r.status_code == 200 and r.json()["ok"] is True
+    assert c.get("/durum", params={"seq": r.json()["seq"]}).json() == {"durum": 2}
+    m = db.messages(1)[0]
+    assert m["code"] == 3 and m["people"] == 2 and m["text"] == "mavi bina"
+    # 30 sn dolmadan ikinci mesaj: sayfanın okuduğu "hata" alanı gelir
+    r2 = c.post("/gonder", content="kod=2&kisi=1", headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert r2.status_code == 429 and r2.json()["ok"] is False and "hata" in r2.json()
+    t[0] += 31
+    assert c.post("/gonder", content="kod=9&kisi=1",
+                  headers={"Content-Type": "application/x-www-form-urlencoded"}).status_code == 422
+    assert c.post("/gonder", content="kisi=1", headers={"Content-Type": "application/x-www-form-urlencoded"}).status_code == 422

@@ -65,7 +65,7 @@ Ağ şifresiz olduğu için herkes bağlanabilir. Önlemler:
 
 - **Kurtarma ekibi paneli** (`gateway/dashboard`): "yardım" mesajları akışta görünür; acil kodlar (2, 3, 4) kırmızı ve haritada SOS halkasıyla işaretlenir. Panel zaten telefondan açılabilecek biçimde duyarlı (responsive) yazıldı.
 - **Mobil uygulama**: yerel (Android/iOS) uygulama yerine **PWA** (ana ekrana eklenebilen web uygulaması) seçildi. Neden: ek geliştirme ve mağaza yok, aynı kod hem portal hem panel için çalışır, ağ kopsa bile açık kalır. İki kullanım var: (1) portal sayfası (mağdur, ESP8266'dan sunulur), (2) ekip paneli (gateway'den sunulur). Android yerel uygulama, zaman kalırsa adım 35'te kalır.
-- **Gateway'e ESP8266 olmadan deneme**: panel `--portal` veya `--demo` ile başlatılırsa `/yardim` sayfası açılır ve gelen mesaj, ağdan gelmiş gibi aynı çözücüden geçirilip veritabanına yazılır.
+- **Gateway'e ESP8266 olmadan deneme**: panel `--portal` veya `--demo` ile başlatılırsa `/yardim` sayfası açılır ve gelen mesaj, ağdan gelmiş gibi aynı çözücüden geçirilip veritabanına yazılır. Sayfa, düğümdeki ESP8266'nın sunduğu `firmware/esp8266/portal/portal_page.html` ile aynı dosyadır ve aynı `/gonder`, `/durum`, `/yol` uç noktalarını kullanır; böylece afetzedenin düğümde göreceği ekran Pi'de de aynen görülür (Pi'de mesaj radyodan geçmez, doğrudan veritabanına yazılır).
 
 Denemek için:
 ```
