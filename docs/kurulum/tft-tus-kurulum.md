@@ -51,6 +51,20 @@ python scripts/dugum.py yukle 2 --sn <seri no> --sensor --ui
 | `GW_LAT_UDEG`, `GW_LON_UDEG` | gateway konumu (radarda yön için) | yok |
 | `RSSI_1M_X10`, `PATHLOSS_N_X10` | mesafe modeli (dBm x10, üs x10) | -300, 27 |
 
+### Tuş takımı olmadan (yalnızca ekran): `--tussuz`
+
+Tuş takımı bağlanmayacaksa PIN kurulumunda takılmamak için düğümü şu seçenekle yükleyin (`--ui` gerekmez, kendiliğinden eklenir):
+```
+python scripts/dugum.py yukle 4 --sn <seri no> --tussuz
+```
+Bu modda PIN, kilit, SOS menüsü ve check-in yoktur; arayüzden mesaj yollanamaz (düğümün ağdaki görevi değişmez: rapor, röle). Ekran 6 saniyede bir şu sayfaları döndürür:
+
+1. **Durum:** yol var mı (ve sonraki sekme), GPS uydu sayısı, komşu sayısı, son ACK'ten beri geçen süre ve toplam ACK, INA219 varsa besleme voltajı ve akım, çalışma süresi.
+2. **Komşular:** duyulan düğümler, RSSI ve RSSI'dan tahmin edilen mesafe.
+3. **Radar:** komşular halkalar üzerinde (yön bilinmez, yalnız mesafe); gateway konumu verilmişse gateway yönü.
+
+Besleme gerilimi yalnızca INA219 takılı ve `--sensor` ile yüklenmişse görünür; INA219 5 V hattını ölçer, pil yüzdesi hesaplanmaz. Sonradan tuş takımı bağlanırsa düğümü `--tussuz` olmadan `--ui` ile yeniden yükleyin.
+
 ## 3. İlk açılış ve kullanım
 
 1. İlk açılışta ekran PIN kurulumunu ister: 4-8 hane PIN, tekrar, sonra **zorlama PIN'i** (normal PIN'den farklı) ve tekrar. `#` onay, `*` geri sil.

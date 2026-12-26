@@ -304,9 +304,12 @@ static void esp_ack(uint8_t seq, uint8_t state)
 #define PATHLOSS_N_X10 27 /* yol kaybı üssü x10 */
 #endif
 static afet_ui_t ui;
+#ifndef UI_NO_KEYPAD
 static afet_pin_t pin_rec;
+#endif
 static uint8_t ui_seq = UI_SEQ_MIN, ui_last_seq;
-static uint8_t ui_state_valid, ui_state;
+static uint8_t ui_state_valid, ui_state, ui_ack_valid;
+static uint32_t ui_ack_ms; /* son ACK'in alındığı an (tuşsuz modda 'son ACK' sayfası) */
 
 /* Arayüz eylemini ağ mesajına çevirir (kod 1-6 SOS menüsü, 7 sessiz alarm, 8 check-in, 9 check-in kaçırıldı) */
 static void ui_submit(uint8_t code, uint32_t now)
@@ -372,6 +375,17 @@ static void ui_fill_status(uint32_t now)
     }
     st.help_valid = ui_state_valid;
     st.help_state = ui_state;
+    st.ack_valid = ui_ack_valid;
+    st.ack_age_s = ui_ack_valid ? (now - ui_ack_ms) / 1000u : 0;
+    st.acked_total = node.stats.acked;
+    st.uptime_s = now / 1000u;
+#ifdef USE_SENSORS
+    if (ina_ok) {
+        st.power_valid = 1;
+        st.bus_mv = (uint16_t)(ina_last.bus_mv < 0 ? 0 : ina_last.bus_mv > 65535 ? 65535 : ina_last.bus_mv);
+        st.cur_ma = (int16_t)(ina_last.current_ua / 1000);
+    }
+#endif
     afet_ui_set_status(&ui, &st);
 }
 
@@ -379,6 +393,7 @@ static void ui_poll(uint32_t now)
 {
     static uint32_t next_scan, next_status;
     afet_ui_action_t a;
+#ifndef UI_NO_KEYPAD
     if (now >= next_scan) {
         next_scan = now + 5u;
         char k = ui_hw_key();
@@ -386,6 +401,9 @@ static void ui_poll(uint32_t now)
             ui_act(&a, now);
         }
     }
+#else
+    (void)next_scan;
+#endif
     if (now >= next_status) {
         next_status = now + 500u;
         ui_fill_status(now);
@@ -604,12 +622,19 @@ int main(void)
 #endif
 #ifdef USE_UI
     ui_hw_init();
+#ifdef UI_NO_KEYPAD
+    /* Tuş takımı yok (--tussuz): PIN ve menü yok, ekran yalnızca durumu gösterir. Mesaj yollayan arayüz kapalıdır. */
+    afet_ui_cfg_t ucfg = {0, 0, ui_hw_rand, 0, RSSI_1M_X10 / 10.0f, PATHLOSS_N_X10 / 10.0f, 1};
+    afet_ui_init(&ui, ui_hw_gfx(), &ucfg, 0, board_millis());
+    log_s("TFT açık (tuşsuz mod: yalnızca durum gösterir)\n");
+#else
     afet_pin_init(&pin_rec, ui_hw_pin_store(), board_millis());
-    afet_ui_cfg_t ucfg = {UI_AUTOLOCK_MS, CHECKIN_PERIOD_S, ui_hw_rand, 0, RSSI_1M_X10 / 10.0f, PATHLOSS_N_X10 / 10.0f};
+    afet_ui_cfg_t ucfg = {UI_AUTOLOCK_MS, CHECKIN_PERIOD_S, ui_hw_rand, 0, RSSI_1M_X10 / 10.0f, PATHLOSS_N_X10 / 10.0f, 0};
     afet_ui_init(&ui, ui_hw_gfx(), &ucfg, &pin_rec, board_millis());
     log_s("TFT + tuş takımı açık (PIN ");
     log_s(afet_pin_is_set(&pin_rec) ? "kayıtlı" : "ilk kurulum");
     log_s(")\n");
+#endif
 #endif
 
     uint32_t next_data = DATA_PERIOD_MS, sent_data = 0, rx_ok = 0, rx_crc = 0, rx_filtered = 0, green_until = 0, blue_until = 0;
@@ -697,6 +722,10 @@ int main(void)
         }
         if (node.stats.acked != last_acked) {
             last_acked = node.stats.acked;
+#ifdef USE_UI
+            ui_ack_valid = 1;
+            ui_ack_ms = now;
+#endif
             log_s("ACK alındı (toplam ");
             log_u(last_acked);
             log_s(")\n");

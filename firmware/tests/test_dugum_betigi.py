@@ -72,6 +72,12 @@ def test_ui_option():
     assert "-DUSE_UI" not in dugum.build_args(3)
 
 
+def test_tussuz_option():
+    a = dugum.build_args(4, ui=True, nokeys=True)
+    assert "--ui" in a and "-DUSE_UI" in a and "-DUI_NO_KEYPAD" in a
+    assert "-DUI_NO_KEYPAD" not in dugum.build_args(4, ui=True)
+
+
 def test_esp_option():
     assert "-DUSE_ESP" in dugum.build_args(3, esp=True)
     assert "-DUSE_ESP" not in dugum.build_args(3)

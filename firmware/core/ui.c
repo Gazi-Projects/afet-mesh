@@ -221,7 +221,7 @@ static void draw_status(afet_ui_t *u)
 #define R_MAX 88
 #define R_RANGE_M 1000.0f
 
-static void draw_radar(afet_ui_t *u)
+static void draw_radar(afet_ui_t *u, const char *foot)
 {
     char s[28];
     afet_gfx_t *g = &u->gfx;
@@ -262,7 +262,68 @@ static void draw_radar(afet_ui_t *u)
         snprintf(s, sizeof(s), "#%u ~%u m", u->st.neigh_id[i], (unsigned)(d + 0.5f));
         g->text(g->ctx, 4, 86 + i * 10, s, C_WARN, C_BG, 1);
     }
-    footer(u, "Komsu yonu bilinmez (pusula yok), yalniz mesafe   *: geri");
+    footer(u, foot);
+}
+
+/* ---- tuşsuz mod: sayfalar sırayla döner (durum, komşular, radar) ---- */
+#define KIOSK_PAGES 3
+#define KIOSK_PAGE_MS 6000u
+
+static void draw_kiosk(afet_ui_t *u, uint32_t now)
+{
+    char s[28];
+    (void)now;
+    if (u->kiosk_page == 2) {
+        draw_radar(u, "Tussuz mod 3/3: komsu yonu bilinmez, yalniz mesafe");
+        return;
+    }
+    if (u->kiosk_page == 1) {
+        snprintf(s, sizeof(s), "KOMSULAR  #%u", u->st.node_id);
+        header(u, s);
+        for (int i = 0; i < 6; i++) {
+            if (i < u->st.neigh_n) {
+                float d = afet_radar_dist_from_rssi((float)u->st.neigh_rssi[i], u->cfg.rssi_1m_dbm, u->cfg.pathloss_n);
+                snprintf(s, sizeof(s), "#%u %d dBm ~%um", u->st.neigh_id[i], u->st.neigh_rssi[i], (unsigned)(d + 0.5f));
+                row(u, i, s, C_FG);
+            } else {
+                row(u, i, i == 0 ? "Komsu duyulmuyor" : "", i == 0 ? C_WARN : C_BG);
+            }
+        }
+        footer(u, "Tussuz mod 2/3: mesafe RSSI'dan tahmindir");
+        return;
+    }
+    snprintf(s, sizeof(s), "DURUM  #%u", u->st.node_id);
+    header(u, s);
+    if (u->st.route_ok) {
+        snprintf(s, sizeof(s), "Yol: VAR (sekme %u)", u->st.next_hop);
+        row(u, 0, s, C_OK);
+    } else {
+        row(u, 0, "Yol: YOK (ag araniyor)", C_BAD);
+    }
+    if (u->st.gps_valid) {
+        snprintf(s, sizeof(s), "GPS: %u uydu", u->st.sats);
+        row(u, 1, s, C_OK);
+    } else {
+        row(u, 1, "GPS: konum yok", C_WARN);
+    }
+    snprintf(s, sizeof(s), "Komsu: %u", u->st.neigh_n);
+    row(u, 2, s, u->st.neigh_n ? C_FG : C_WARN);
+    if (u->st.ack_valid) {
+        snprintf(s, sizeof(s), "ACK: %lu sn once (%lu)", (unsigned long)u->st.ack_age_s, (unsigned long)u->st.acked_total);
+        row(u, 3, s, u->st.ack_age_s <= 60u ? C_OK : C_WARN);
+    } else {
+        row(u, 3, "ACK: henuz yok", C_WARN);
+    }
+    if (u->st.power_valid) {
+        snprintf(s, sizeof(s), "Guc: %u.%02u V %d mA", (unsigned)(u->st.bus_mv / 1000u), (unsigned)((u->st.bus_mv % 1000u) / 10u), (int)u->st.cur_ma);
+        row(u, 4, s, u->st.bus_mv >= 4500u ? C_FG : C_WARN);
+    } else {
+        row(u, 4, "Guc: olculmuyor", C_DIM);
+    }
+    snprintf(s, sizeof(s), "Calisma: %lu:%02lu:%02lu", (unsigned long)(u->st.uptime_s / 3600u), (unsigned long)((u->st.uptime_s / 60u) % 60u),
+             (unsigned long)(u->st.uptime_s % 60u));
+    row(u, 5, s, C_DIM);
+    footer(u, "Tussuz mod 1/3: sayfalar 6 sn'de bir doner");
 }
 
 static void draw(afet_ui_t *u, uint32_t now)
@@ -276,9 +337,10 @@ static void draw(afet_ui_t *u, uint32_t now)
     case UI_HOME: draw_home(u, now); break;
     case UI_SOS: draw_sos(u); break;
     case UI_SOS_STATE: draw_sos_state(u); break;
-    case UI_RADAR: draw_radar(u); break;
+    case UI_RADAR: draw_radar(u, "Komsu yonu bilinmez (pusula yok), yalniz mesafe   *: geri"); break;
     case UI_CHECKIN: draw_checkin(u); break;
     case UI_STATUS: draw_status(u); break;
+    case UI_KIOSK: draw_kiosk(u, now); break;
     default: break;
     }
 }
@@ -298,6 +360,10 @@ void afet_ui_init(afet_ui_t *u, const afet_gfx_t *gfx, const afet_ui_cfg_t *cfg,
         u->cfg.rssi_1m_dbm = AFET_RADAR_RSSI_1M_DBM;
     }
     u->drawn_screen = 255;
+    if (u->cfg.display_only) {
+        go(u, UI_KIOSK);
+        return;
+    }
     go(u, afet_pin_is_set(pin) ? UI_LOCK : UI_SETUP_PIN);
 }
 
@@ -454,7 +520,7 @@ int afet_ui_key(afet_ui_t *u, char key, uint32_t now, afet_ui_action_t *a)
 {
     a->kind = AFET_UI_NONE;
     a->help_code = 0;
-    if (!key) {
+    if (!key || u->cfg.display_only) {
         return 0;
     }
     u->last_key_ms = now;
@@ -555,6 +621,24 @@ int afet_ui_tick(afet_ui_t *u, uint32_t now, afet_ui_action_t *a)
         if (u->gfx.buzz) {
             u->gfx.buzz(u->gfx.ctx, 0);
         }
+    }
+    if (u->cfg.display_only) { /* tuşsuz mod: kilit ve check-in yok, yalnız sayfa döndürme ve yenileme */
+        uint8_t page = (uint8_t)((now / KIOSK_PAGE_MS) % KIOSK_PAGES);
+        if (page != u->kiosk_page) {
+            u->kiosk_page = page;
+            u->drawn_screen = 255; /* bir sonraki çizimde ekran silinir */
+            u->dirty = 1;
+        }
+        if (u->dirty || now - u->last_draw_ms >= REFRESH_MS) {
+            if (u->drawn_screen != u->screen) {
+                clear_screen(u);
+                u->drawn_screen = u->screen;
+            }
+            draw(u, now);
+            u->dirty = 0;
+            u->last_draw_ms = now;
+        }
+        return 0;
     }
     int setup = u->screen <= UI_SETUP_DURESS2;
     if (!setup && u->screen != UI_LOCK && u->cfg.autolock_ms && now - u->last_key_ms >= u->cfg.autolock_ms) {

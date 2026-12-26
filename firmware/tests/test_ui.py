@@ -9,7 +9,7 @@ from test_pin import Flash, Pin, Store, lib as pin_lib
 CORE = os.path.join(HERE, "..", "core")
 u8, u32, i32 = C.c_uint8, C.c_uint32, C.c_int32
 NONE, SEND_HELP, SILENT, CHECKIN, MISSED = range(5)
-(SETUP_PIN, SETUP_PIN2, SETUP_DURESS, SETUP_DURESS2, LOCK, HOME, SOS, SOS_STATE, RADAR, CHECKIN_S, STATUS) = range(11)
+(SETUP_PIN, SETUP_PIN2, SETUP_DURESS, SETUP_DURESS2, LOCK, HOME, SOS, SOS_STATE, RADAR, CHECKIN_S, STATUS, KIOSK) = range(12)
 
 FILL = C.CFUNCTYPE(None, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int, C.c_uint16)
 TEXT = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_int, C.c_int, C.c_char_p, C.c_uint16, C.c_uint16, C.c_int)
@@ -25,13 +25,15 @@ class Gfx(C.Structure):
 
 class Cfg(C.Structure):
     _fields_ = [("autolock_ms", u32), ("checkin_period_s", u32), ("rand_bytes", RAND), ("rand_ctx", C.c_void_p),
-                ("rssi_1m", C.c_float), ("n", C.c_float)]
+                ("rssi_1m", C.c_float), ("n", C.c_float), ("display_only", u8)]
 
 
 class St(C.Structure):
     _fields_ = [("node_id", u8), ("route_ok", u8), ("next_hop", u8), ("gps_valid", u8), ("sats", u8),
                 ("lat", i32), ("lon", i32), ("has_gw", u8), ("gw_lat", i32), ("gw_lon", i32), ("neigh_n", u8),
-                ("neigh_id", u8 * 8), ("neigh_rssi", C.c_int8 * 8), ("help_valid", u8), ("help_state", u8)]
+                ("neigh_id", u8 * 8), ("neigh_rssi", C.c_int8 * 8), ("help_valid", u8), ("help_state", u8),
+                ("ack_valid", u8), ("ack_age_s", u32), ("acked_total", u32), ("power_valid", u8), ("bus_mv", C.c_uint16),
+                ("cur_ma", C.c_int16), ("uptime_s", u32)]
 
 
 class Act(C.Structure):
@@ -54,13 +56,13 @@ def lib():
 
 
 class Rig:
-    def __init__(self, flash=None, autolock=0, period=0, now=0):
+    def __init__(self, flash=None, autolock=0, period=0, now=0, display_only=0):
         self.texts, self.buzz = [], []
         self.gfx = Gfx(FILL(lambda *a: None),
                        TEXT(lambda c, x, y, s, fg, bg, sc: self.texts.append(s.decode()) or 0),
                        LINE(lambda *a: None), CIRC(lambda *a: None), BUZZ(lambda c, on: self.buzz.append(on)), None)
         self.rand = RAND(lambda c, out, n: [out.__setitem__(i, 10 + i) for i in range(n)])
-        self.cfg = Cfg(autolock, period, self.rand, None, -30.0, 2.7)
+        self.cfg = Cfg(autolock, period, self.rand, None, -30.0, 2.7, display_only)
         self.flash = flash or Flash()
         self.pin, self.store = Pin(), self.flash.store()
         pin_lib().afet_pin_init(C.byref(self.pin), C.byref(self.store), now)
@@ -253,3 +255,48 @@ def test_status_and_radar_render_without_crash():
     r.key("5")
     r.key("D")
     assert "5" in r.screen_text()
+
+
+# ---- tuşsuz mod (cfg.display_only): TFT var, tuş takımı yok ----
+def kiosk(**st):
+    r = Rig(display_only=1)
+    status = St(node_id=4, **st)
+    lib().afet_ui_set_status(r.ui, C.byref(status))
+    return r
+
+
+def test_display_only_skips_pin_setup_and_ignores_keys():
+    r = kiosk(route_ok=1, next_hop=2)
+    assert r.screen() == KIOSK and r.flash.saves == 0
+    assert r.keys("1234#A9") == []          # tuş yok sayılır: ne PIN, ne SOS
+    assert r.screen() == KIOSK
+    for _ in range(40):                      # saatlerce de kilitlenmez
+        r.tick(60_000)
+    assert r.screen() == KIOSK
+
+
+def test_display_only_never_emits_actions_even_with_checkin_configured():
+    r = Rig(display_only=1, period=60)
+    for _ in range(30):
+        assert r.tick(10_000) is None
+
+
+def test_display_only_pages_rotate_status_neighbours_radar():
+    r = kiosk(route_ok=1, next_hop=2, gps_valid=1, sats=7, neigh_n=2, ack_valid=1, ack_age_s=12, acked_total=34,
+              power_valid=1, bus_mv=5040, cur_ma=120, uptime_s=3725)
+    r.neigh = None
+    page0 = r.screen_text()                  # now = 5000 -> sayfa 0
+    assert "Yol: VAR (sekme 2)" in page0 and "GPS: 7 uydu" in page0 and "Komsu: 2" in page0
+    assert "ACK: 12 sn once (34)" in page0 and "Guc: 5.04 V 120 mA" in page0 and "Calisma: 1:02:05" in page0
+    r.texts.clear()
+    r.tick(6000)                             # now = 11000 -> sayfa 1
+    assert "KOMSULAR" in " | ".join(r.texts)
+    r.texts.clear()
+    r.tick(6000)                             # now = 17000 -> sayfa 2 (radar)
+    assert "RADAR" in " | ".join(r.texts)
+
+
+def test_display_only_shows_no_route_and_no_ack_clearly():
+    r = kiosk(route_ok=0)
+    t = r.screen_text()
+    assert "Yol: YOK" in t and "ACK: henuz yok" in t and "GPS: konum yok" in t and "Guc: olculmuyor" in t
