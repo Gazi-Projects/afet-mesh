@@ -68,3 +68,13 @@ def test_events_since_returns_new_items_in_order():
 def test_index_served():
     db, mock, c = setup(60)
     assert c.get("/").status_code == 200
+
+
+def test_messages_kind_filter():
+    # Panel yardım çağrılarını rutin raporlardan ayrı ister; yoksa eski çağrılar son N mesajın dışında kalır.
+    db, mock, c = setup(600)
+    allm = c.get("/api/messages?limit=500").json()
+    sos = c.get("/api/messages?limit=500&kinds=SOS,yardım").json()
+    assert {m["kind_name"] for m in sos} <= {"SOS", "yardım"}
+    assert len(sos) == sum(m["kind_name"] in ("SOS", "yardım") for m in allm)
+    assert c.get("/api/messages?kinds=bilinmeyen").json() == []

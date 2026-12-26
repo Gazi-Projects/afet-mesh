@@ -170,7 +170,13 @@ class Database:
             self.conn.commit()
             return cur.lastrowid if cur.rowcount else None
 
-    def messages(self, limit=50, after_id=0):
+    def messages(self, limit=50, after_id=0, kinds=None):
+        """En yeni mesajlar; kinds verilirse yalnızca o türler (ör. yardım ve SOS, rutin raporlar arasında kaybolmasın diye)."""
+        if kinds:
+            kinds = [int(k) for k in kinds]
+            marks = ",".join("?" * len(kinds))
+            return self._all(f"SELECT * FROM messages WHERE id>? AND kind IN ({marks}) ORDER BY id DESC LIMIT ?",
+                             (after_id, *kinds, limit))
         return self._all("SELECT * FROM messages WHERE id>? ORDER BY id DESC LIMIT ?", (after_id, limit))
 
     def message_count(self):
