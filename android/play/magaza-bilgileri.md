@@ -37,13 +37,13 @@ Afet bölgesine kurulan Afet-Mesh düğümleri "Afet-Mesh" adlı bir Wi-Fi ağı
 • Tek dokunuşla durum bildirimi: Enkaz altındayım, Yaralı var, Yardım lazım, Su / yiyecek lazım, Güvendeyim, Diğer
 • Kişi sayısı ve kısa not (ör. "3. kat, kalp hastası")
 • Telefonunuzun GPS konumu mesaja kendiliğinden eklenir
-• Yakında düğüm yoksa mesaj telefonda bekler; ağ görünür görünmez kendiliğinden gider, ekran kapalıyken bile
-• Mesajınızın düğüme ve kurtarma ekibine ulaşıp ulaşmadığını görürsünüz, ulaşınca bildirim gelir
+• Yakında düğüm yoksa mesaj telefonda bekler; ağ görünür görünmez kendiliğinden gider, ekran kapalıyken ve telefon yeniden başlasa bile
+• Mesajınızın düğüme ve telsiz ağına iletilip iletilmediğini görürsünüz, iletilince bildirim gelir
 • Bilgilerinizi afetten önce doldurun; afet anında yazmakla vakit kaybetmeyin
 • İnternetsiz afet rehberi: deprem anında, enkaz altında, deprem sonrası ve afete hazırlık
 
 GİZLİLİK
-Hesap gerekmez, reklam yoktur, uygulama internete bağlanmaz. Bilgileriniz yalnızca telefonunuzda durur ve yalnızca siz mesaj gönderdiğinizde Afet-Mesh düğümüne iletilir.
+Hesap gerekmez, reklam yoktur, uygulama internete bağlanmaz. Bilgileriniz yalnızca telefonunuzda durur ve yalnızca siz mesaj gönderdiğinizde Afet-Mesh düğümüne iletilir. Bilgiler bulut yedeğine alınmaz.
 
 ÖNEMLİ
 Afet Mesh bir öğrenci projesidir ve yalnızca Afet-Mesh düğümlerinin kurulu olduğu yerlerde çalışır. 112 Acil Çağrı'nın yerini tutmaz: telefonunuz çekiyorsa 112'yi de arayın.
@@ -51,7 +51,7 @@ Afet Mesh bir öğrenci projesidir ve yalnızca Afet-Mesh düğümlerinin kurulu
 
 **Kategori:** Araçlar
 **Etiketler:** Acil durum, Güvenlik
-**İletişim e-postası:** [İLETİŞİM E-POSTASI]
+**İletişim e-postası:** akdogan2004@gmail.com
 **Gizlilik politikası URL'si:** [GİZLİLİK SAYFASININ ADRESİ]
 
 ## Uygulama içeriği formları
@@ -90,7 +90,7 @@ Toplanan veri türleri:
 
 **Açıklama (connectedDevice):**
 ```
-Kullanıcı yardım çağrısı gönderdiğinde ve yakında Afet-Mesh düğümü yoksa mesaj telefonda bekler. Servis, ekran kapalıyken de yakındaki "Afet-Mesh" Wi-Fi düğümünü (harici bir LoRa telsiz cihazı) arar, ona bağlanır, mesajı iletir ve ulaştı onayını bekler. Gönderilecek mesaj kalmayınca servis kendiliğinden kapanır. Servis çalışırken kalıcı bildirim görünür.
+Kullanıcı yardım çağrısı gönderdiğinde ve yakında Afet-Mesh düğümü yoksa mesaj telefonda bekler. Servis, ekran kapalıyken de yakındaki "Afet-Mesh" Wi-Fi düğümünü (harici bir LoRa telsiz cihazı) arar, ona bağlanır, mesajı iletir ve ağa iletildi onayını bekler. Gönderilecek mesaj kalmayınca servis kendiliğinden kapanır. Servis çalışırken kalıcı bildirim görünür.
 ```
 
 **Açıklama (location):**

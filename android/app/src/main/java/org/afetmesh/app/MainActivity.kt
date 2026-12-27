@@ -261,7 +261,7 @@ private fun HelpScreen(onProfile: () -> Unit) {
         Card {
             Text("Durumunuzu bildirin", color = p.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))
-            Muted("Mesajınız telsiz ağıyla kurtarma ekibine ulaşır. İnternet gerekmez.")
+            Muted("Mesajınız telsiz ağıyla kurtarma ekibine iletilir. İnternet gerekmez.")
 
             if (missing.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
@@ -375,7 +375,7 @@ private fun MessageRow(m: Msg, latestDelivered: Boolean) {
         MsgState.WAITING -> Triple("Bekliyor", p.warn, p.warnBg)
         MsgState.SENDING -> Triple("Gönderiliyor", p.accent, p.accent.copy(alpha = 0.14f))
         MsgState.AT_NODE -> Triple("Düğümde", p.accent, p.accent.copy(alpha = 0.14f))
-        MsgState.DELIVERED -> Triple("Ulaştı ✓", p.ok, p.okBg)
+        MsgState.DELIVERED -> Triple("Ağa iletildi ✓", p.ok, p.okBg)
         MsgState.FAILED -> Triple("Gönderilemedi", p.bad, p.badBg)
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.soft).border(1.dp, p.line, RoundedCornerShape(14.dp)).padding(14.dp)) {
@@ -436,7 +436,7 @@ private fun ProfileScreen() {
             Spacer(Modifier.height(8.dp))
             Check(Perms.location(ctx), "Konum izni (mesaja GPS konumu eklenir)")
             Check(Perms.canScan(ctx), "Yakındaki Wi-Fi ağlarını görme izni")
-            Check(Perms.notifications(ctx), "Bildirim izni (mesaj ulaşınca haber verir)")
+            Check(Perms.notifications(ctx), "Bildirim izni (mesaj ağa iletilince haber verir)")
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = {
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null)))

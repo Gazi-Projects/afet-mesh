@@ -28,7 +28,7 @@ import java.io.IOException
 
 /**
  * Bekleyen mesaj varken çalışır: Afet-Mesh ağını arar, görünce bağlanır, mesajı düğüme verir,
- * "kurtarma ekibine ulaştı" onayını bekler. Bekleyen mesaj kalmayınca kendini kapatır.
+ * "telsiz ağına iletildi" onayını bekler (bu onay ilk röle düğümünden gelir, ekipten değil). Bekleyen mesaj kalmayınca kendini kapatır.
  */
 class SenderService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -152,8 +152,8 @@ class SenderService : Service() {
             val st = try { Protocol.parseStatus(link.http(net, "GET", "/durum?seq=$seq").second) } catch (e: IOException) { null }
             when (st) {
                 Protocol.ST_DELIVERED -> {
-                    Outbox.update(id) { it.copy(state = MsgState.DELIVERED, detail = "Kurtarma ekibine ulaştı") }
-                    Notif.show(this, Notif.ID_RESULT, "Mesajınız ulaştı ✓", "Kurtarma ekibi mesajınızı aldı.", high = true)
+                    Outbox.update(id) { it.copy(state = MsgState.DELIVERED, detail = "Telsiz ağına iletildi; düğümler mesajı ekibe doğru aktarıyor") }
+                    Notif.show(this, Notif.ID_RESULT, "Mesajınız ağa iletildi ✓", "Telsiz ağı mesajınızı aldı ve ekibe doğru aktarıyor.", high = true)
                     return
                 }
                 Protocol.ST_SENT -> Outbox.update(id) { it.copy(detail = "Ağa gönderildi, onay bekleniyor") }
@@ -163,7 +163,7 @@ class SenderService : Service() {
             }
         }
         // Mesaj düğümde; düğüm göndermeye devam eder. Telefonu bekletmeye gerek yok.
-        Outbox.update(id) { it.copy(detail = "Düğüme verildi; ulaştı onayı henüz gelmedi, düğüm göndermeye devam ediyor") }
+        Outbox.update(id) { it.copy(detail = "Düğüme verildi; ağ onayı henüz gelmedi, düğüm göndermeye devam ediyor") }
     }
 
     companion object {
@@ -183,7 +183,7 @@ object Notif {
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_LOW, "Gönderim durumu", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CH_HIGH, "Ağ bulundu ve mesaj ulaştı", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_HIGH, "Ağ bulundu ve mesaj iletildi", NotificationManager.IMPORTANCE_HIGH))
     }
 
     private fun open(ctx: Context) = PendingIntent.getActivity(

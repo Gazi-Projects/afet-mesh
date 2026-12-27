@@ -93,7 +93,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <main>
   <div class="card">
     <h1>Durumunuzu bildirin</h1>
-    <p class="sub">Mesajınız telsiz ağıyla kurtarma ekibine ulaşır. İnternet gerekmez.</p>
+    <p class="sub">Mesajınız telsiz ağıyla kurtarma ekibine iletilir. İnternet gerekmez.</p>
     <div id="netmsg" aria-live="polite"></div>
 
     <div class="step"><b>1</b>Durumunuz nedir?</div>
@@ -135,11 +135,11 @@ const MAX = 24, enc = new TextEncoder(), $ = id => document.getElementById(id);
 let code = 0, pos = null, timer = null;
 const URGENT = [2, 3, 4];
 const STATE = {0: "Mesaj ağa verilmeyi bekliyor...", 1: "Mesaj gönderildi, onay bekleniyor...",
-  2: "Mesajınız kurtarma ekibine ulaştı.", 3: "Çok sık mesaj gönderildi veya kuyruk dolu. Biraz bekleyip tekrar deneyin.",
+  2: "Mesajınız telsiz ağına iletildi.", 3: "Çok sık mesaj gönderildi veya kuyruk dolu. Biraz bekleyip tekrar deneyin.",
   4: "Mesaj ulaştırılamadı. Tekrar deneyin.", 5: "Düğüm cevap vermiyor. Tekrar deneyin."};
 const SEND_TEXT = {1: "Güvende olduğumu bildir", 2: "Yardım çağrısı gönder", 3: "Yardım çağrısı gönder", 4: "Yardım çağrısı gönder",
   5: "İsteğimi gönder", 6: "Gönder"};
-// Mesaj ulaştıktan sonra yapılacaklar (durum koduna göre)
+// Mesaj ağa iletildikten sonra yapılacaklar (durum koduna göre)
 const ADVICE = {
   4: ["Yerinizden kıpırdamayın, enerjinizi koruyun.", "Bağırmak yerine borulara veya duvara vurarak ses çıkarın.", "Ağzınızı ve burnunuzu bir bezle örtün.", "Telefonun ekranını kapatıp pilinizi koruyun."],
   3: ["Kanayan yere temiz bir bezle bastırın.", "Yaralıyı mecbur kalmadıkça hareket ettirmeyin.", "Yerinizi değiştirirseniz yeni bir mesaj gönderin."],
@@ -180,7 +180,7 @@ async function net() {
   } catch (e) { setNet(false, "Bağlantı yok", "Wi-Fi bağlantısı kopmuş olabilir."); }
 }
 net(); setInterval(net, 5000);
-// İlerleme: 1 gönderildi, 2 ağa verildi, 3 ekibe ulaştı
+// İlerleme: 1 gönderildi, 2 ağa verildi, 3 ağa iletildi (ilk röle onayı)
 function show(cls, text, stage) {
   const out = $("out");
   out.className = cls;

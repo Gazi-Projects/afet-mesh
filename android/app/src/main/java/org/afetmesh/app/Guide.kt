@@ -30,8 +30,8 @@ object Guide {
             "Durumunuzu bu uygulamadan bildirin (güvendeyseniz \"Güvendeyim\"); ekip önce acil çağrılara gider.",
         )),
         Section("Bu uygulama nasıl çalışır", listOf(
-            "İnternet ve telefon şebekesi yokken de çalışır. Mahalledeki Afet Mesh düğümleri mesajınızı telsizle kurtarma ekibine ulaştırır.",
-            "Mesaj, telefon \"Afet-Mesh\" Wi-Fi ağını görünce gönderilir. Yakında düğüm yoksa mesaj telefonda bekler, ağ görününce kendiliğinden gider.",
+            "İnternet ve telefon şebekesi yokken de çalışır. Mahalledeki Afet Mesh düğümleri mesajınızı telsizle, birbirine aktararak kurtarma ekibine taşır.",
+            "Mesaj, telefon \"Afet-Mesh\" Wi-Fi ağını görünce gönderilir. Yakında düğüm yoksa mesaj telefonda bekler, ağ görününce kendiliğinden gider (telefon yeniden başlasa bile).",
             "Android ağa bağlanmak için onay isteyebilir: \"Bağlan\"a basın.",
             "Mesaj kısadır: durumunuz, kişi sayısı, 24 harflik not ve telefonun GPS konumu.",
             "Telefon çekiyorsa 112'yi de arayın.",
@@ -44,7 +44,7 @@ object Guide {
         )),
     )
 
-    /** Mesaj ulaştıktan sonra duruma göre kısa tavsiyeler (portal sayfasıyla aynı). */
+    /** Mesaj ağa iletildikten sonra duruma göre kısa tavsiyeler (portal sayfasıyla aynı). */
     fun after(code: HelpCode): List<String> = when (code) {
         HelpCode.ENKAZ -> listOf("Yerinizden kıpırdamayın, enerjinizi koruyun.", "Bağırmak yerine borulara veya duvara vurarak ses çıkarın.",
             "Ağzınızı ve burnunuzu bir bezle örtün.", "Telefonun ekranını kapatıp pilinizi koruyun.")
