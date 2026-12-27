@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Afet Mesh – Gizlilik Politikası</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 760px; margin: 0 auto; padding: 28px 18px 60px; line-height: 1.6; color: #1b2430; background: #f6f8fa; }
+  h1 { font-size: 1.7rem; margin-bottom: .2rem; }
+  h2 { font-size: 1.15rem; margin-top: 2rem; }
+  .tarih { color: #5b6673; margin-top: 0; }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  th, td { border: 1px solid #d6dde4; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #eef2f6; }
+  .kutu { background: #fff; border: 1px solid #d6dde4; border-radius: 10px; padding: 12px 16px; }
+</style>
+</head>
+<body>
+<h1>Afet Mesh – Gizlilik Politikası</h1>
+<p class="tarih">Son güncelleme: 27 Aralık 2026</p>
+
+<div class="kutu">
+  <strong>Kısaca:</strong> Afet Mesh hesap istemez, internete bağlanmaz, reklam ve analiz aracı içermez.
+  Bilgileriniz yalnızca telefonunuzda durur. Yalnızca siz bir yardım mesajı gönderdiğinizde, o mesaj
+  yakındaki Afet-Mesh telsiz düğümüne iletilir.
+</div>
+
+<h2>1. Uygulama ne yapar?</h2>
+<p>Afet Mesh, afet sonrasında cep şebekesi ve internet çalışmadığında yardım çağrısı göndermek için yapılmış
+bir öğrenci projesidir. Telefon, yakındaki "Afet-Mesh" adlı Wi-Fi ağına (bir telsiz düğümüne) bağlanır ve
+mesajı ona iletir. Düğümler mesajı LoRa telsiz ağı üzerinden kurtarma ekibinin ağ geçidine taşır.</p>
+
+<h2>2. Hangi bilgileri kullanır?</h2>
+<table>
+  <tr><th>Bilgi</th><th>Nerede durur</th><th>Ne zaman telefondan çıkar</th></tr>
+  <tr><td>Durum seçimi (ör. "Enkaz altındayım")</td><td>Telefonda</td><td>Yalnızca siz mesaj gönderdiğinizde</td></tr>
+  <tr><td>Kişi sayısı ve kısa not (en çok 24 bayt)</td><td>Telefonda</td><td>Yalnızca siz mesaj gönderdiğinizde</td></tr>
+  <tr><td>GPS konumu (enlem, boylam)</td><td>Mesajla birlikte telefonda</td><td>Yalnızca siz mesaj gönderdiğinizde, mesaja eklenir</td></tr>
+</table>
+<p>Uygulama adınızı, telefon numaranızı, rehberinizi, fotoğraflarınızı ya da cihaz kimliğinizi toplamaz.
+Konumunuzu arka planda sürekli izlemez; konum yalnızca gönderilecek bir mesaj varken bir kez alınır.</p>
+
+<h2>3. Bilgiler kime gider?</h2>
+<ul>
+  <li><strong>Afet-Mesh düğümüne:</strong> Mesajınız, yakındaki düğümün açtığı şifresiz Wi-Fi ağı üzerinden düğüme gönderilir.
+    Bu ağ şifresiz olduğu için aynı Wi-Fi ağına bağlı başka kişiler mesajı görebilir.</li>
+  <li><strong>Telsiz ağı üzerinden ağ geçidine:</strong> Düğümler arasında mesaj şifrelenerek taşınır ve ağ geçidini işleten
+    kurtarma/proje ekibinin paneline ulaşır. Bu ekip mesajı yalnızca yardım ulaştırmak için kullanır.</li>
+  <li>Bilgiler hiçbir şirkete satılmaz, reklam için kullanılmaz, uygulama geliştiricisinin bir sunucusuna gönderilmez.</li>
+</ul>
+
+<h2>4. İzinler neden isteniyor?</h2>
+<ul>
+  <li><strong>Konum:</strong> Mesajınıza GPS konumunuzu eklemek için. İzin vermezseniz mesaj konumsuz gider.</li>
+  <li><strong>Yakındaki Wi-Fi cihazları / Wi-Fi durumu:</strong> Yakında Afet-Mesh ağı olup olmadığını bulmak ve ona bağlanmak için.</li>
+  <li><strong>Bildirim:</strong> Mesajınız düğüme ya da kurtarma ekibine ulaştığında size haber vermek için.</li>
+  <li><strong>Ön plan servisi:</strong> Ekran kapalıyken de ağı bekleyip, ağ görününce mesajı kendiliğinden göndermek için.
+    Servis çalışırken bildirim çubuğunda görünür ve gönderilecek mesaj kalmayınca kapanır.</li>
+</ul>
+
+<h2>5. Saklama ve silme</h2>
+<p>Profil bilgileriniz ve mesajlarınız yalnızca telefonda saklanır. Mesajları uygulamadaki "Sil" düğmesiyle,
+tüm bilgileri ise uygulamayı kaldırarak ya da Ayarlar → Uygulamalar → Afet Mesh → Depolama → Verileri temizle yoluyla silebilirsiniz.
+Ağ geçidine ulaşmış mesajlar, ağ geçidini işleten ekibin kayıtlarında afet çalışması süresince tutulabilir;
+silinmesini istiyorsanız aşağıdaki adresten bize yazın.</p>
+
+<h2>6. Çocuklar</h2>
+<p>Uygulama çocuklara yönelik değildir ve bilerek çocuklardan bilgi toplamaz.</p>
+
+<h2>7. Değişiklikler</h2>
+<p>Bu politika değişirse bu sayfa güncellenir ve üstteki tarih değişir.</p>
+
+<h2>8. İletişim</h2>
+<p>Sorularınız için: <strong>[İLETİŞİM E-POSTASI]</strong></p>
+</body>
+</html>

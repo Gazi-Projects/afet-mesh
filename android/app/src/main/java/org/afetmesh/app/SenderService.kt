@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Network
@@ -44,9 +46,16 @@ class SenderService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val ok = runCatching {
-            ServiceCompat.startForeground(this, Notif.ID_ONGOING, Notif.ongoing(this, "Afet-Mesh ağı aranıyor"),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        // Android 14+: ekran kapalıyken konum alabilmek için servis "location" türünü de taşımalı.
+        // Konum izni yoksa bu tür istenemez (SecurityException); o zaman yalnız connectedDevice ile çalışır.
+        val locOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val base = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        val note = Notif.ongoing(this, "Afet-Mesh ağı aranıyor")
+        val ok = (locOk && runCatching {
+            ServiceCompat.startForeground(this, Notif.ID_ONGOING, note, base or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        }.isSuccess) || runCatching {
+            ServiceCompat.startForeground(this, Notif.ID_ONGOING, note, base)
         }.isSuccess
         if (!ok) { stopSelf(); return START_NOT_STICKY }
         if (job?.isActive == true) poke.trySend(Unit)
