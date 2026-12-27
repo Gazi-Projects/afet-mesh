@@ -24,7 +24,7 @@ Melih bunu duyduğu anda `/saha` sayfasına yazar. Saat Pi'nin saatiyle kaydedil
    ```
    python scripts/dugum.py yukle 2 --sn 0665FF353055423143243611 --sensor --esp --periyot 15
    python scripts/dugum.py yukle 3 --sn 066EFF495170535067233256 --sensor --periyot 15
-   python scripts/dugum.py yukle 4 --sn 066BFF484978525067252553 --periyot 15
+   python scripts/dugum.py yukle 4 --sn 066BFF484978525067252553 --tussuz --periyot 15
    ```
 3. **Her düğümün logunu okuyun.** Yükledikten 1-2 dk sonra:
    ```

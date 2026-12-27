@@ -60,6 +60,27 @@ GPS ilk konumu (fix) **açık havada** 1-5 dakikada bulur. İç mekânda fix ç�
 - D3, D4, D8 pinlerine bir şey bağlamayın (NodeMCU açılışta bunlara bakar).
 - Düğüm yazılımı `--esp` ile yüklenmiş olmalı. NodeMCU'da `portal.ino` yüklü olmalı. Telefonda **"Afet-Mesh"** ağı (şifresiz) görünür, sayfa `http://192.168.4.1`.
 
+### TFT ekran (2.8" SPI 240x320 V1.2, ILI9341), SPI1, düğüm 4
+Ekranın alt kenarındaki 14 pin, **sağdan sola**:
+
+| TFT pini | STM32 | Not |
+|---|---|---|
+| VCC | **5V** | modülde 3,3 V regülatörü (U1) var; **J1 açık kalmalı** (lehimle birleşikse 5V vermeyin) |
+| GND | GND | |
+| CS | **PE11** | |
+| RESET | **PE10** | |
+| DC | **PE9** | |
+| SDI (MOSI) | **PA7** | |
+| SCK | **PA5** | |
+| LED | **3V** | arka ışığı Q1 transistörü sürer; bu pin yalnızca açma sinyali |
+| SDO (MISO) | boş | |
+| T_CLK, T_CS, T_DIN, T_DO, T_IRQ | boş | dokunmatik kullanılmıyor |
+
+- Üst kenardaki SD_CS, SD_MOSI, SD_MISO, SD_SCK pinleri boş kalır (SD kart yuvası).
+- PA5/PA7, kart üstündeki ivmeölçerle paylaşılır; yazılım onu susturur (CS = PE3). **PA6 ve PE8'e** TFT kablosu takmayın.
+- **Tuş takımı takılmadı.** Düğüm `--tussuz` ile yüklenir: PIN istemez, ekran 6 sn'de bir durum, komşular ve radar sayfalarını döndürür. Ayrıntı: [tft-tus-kurulum.md](tft-tus-kurulum.md).
+- Ekran "PIN belirle" diyorsa düğüm `--tussuz` olmadan yüklenmiştir. Beyaz ya da karışık ekran: RESET, DC, CS, SDI, SCK kabloları. Siyah ekran: VCC ve LED kabloları.
+
 ### Güç
 - Masada: kartın mini-USB'si (ST-LINK portu) bilgisayara takılır.
 - Sahada: 18650 pil yatağı (koruma devreli) → mini-USB → kart. Yatak çıkışı 5 V olmalı.
@@ -98,7 +119,7 @@ Kartın ST-LINK seri numarası `python scripts/flash.py --list` ile görünür. 
 |---|---|---|---|
 | 2 | 0665FF353055423143243611 | Ra-02, MPU-6050, GPS, NodeMCU | `--sensor --esp` |
 | 3 | 066EFF495170535067233256 | Ra-02, MPU-6050, INA219 (GPS VCC'si ayrık) | `--sensor` |
-| 4 | 066BFF484978525067252553 | yalnız Ra-02 | sensörsüz |
+| 4 | 066BFF484978525067252553 | Ra-02, TFT ekran (tuş takımı yok) | `--tussuz` |
 
 Gateway (Pi) düğüm 1'dir. Sahada `--periyot 15` eklenir (bkz. [../saha-gunu.md](../saha-gunu.md)).
 
