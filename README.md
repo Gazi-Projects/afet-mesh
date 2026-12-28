@@ -4,6 +4,11 @@ LoRa tabanlı, kendini onaran afet iletişim ağı. Bilgisayar Mühendisliği bi
 
 Baz istasyonu ve elektrik altyapısı çöktüğünde STM32 saha/röle düğümleri çok hoplu bir mesh kurar. Raspberry Pi gateway verileri toplar, yerel panelde gösterir; internet bulunduğunda veriler uzak sunucuya kayıpsız aktarılır.
 
+## Afetzede uygulaması (Android)
+[![Google Play'den indirin](https://img.shields.io/badge/Google%20Play-Afet%20Mesh-34A853?logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=org.afetmesh.app)
+
+**[Afet Mesh: İnternetsiz Yardım](https://play.google.com/store/apps/details?id=org.afetmesh.app)** uygulaması afetten önce telefona kurulur. Telefon "Afet-Mesh" Wi-Fi ağını (düğümdeki ESP8266) görünce yardım çağrısını, kişi sayısını, kısa notu ve GPS konumunu düğüme iletir. Yakında düğüm yoksa mesaj telefonda bekler, ağ görününce kendiliğinden gider. İnternetsiz afet rehberi de içerir. Kaynak kodu: [android/](android/), gizlilik politikası: [gizlilik-politikasi.html](https://gazi-projects.github.io/afet-mesh/android/play/gizlilik-politikasi.html).
+
 ## Özellikler
 - Çok hoplu, self-healing yönlendirme (HELLO, hop-hop ACK, yedek yol)
 - AES-128-CCM ile şifreleme ve doğrulama, tekrar oynatma ve klon tespiti
@@ -70,6 +75,7 @@ Anahtar repoya girmez: düğümler ve gateway ortak anahtarı `MESH_AES_KEY` ort
 | `firmware/` | STM32: `core/` (donanımdan bağımsız C), `drivers/`, `apps/`, `tests/` |
 | `gateway/` | Raspberry Pi: alıcı, panel, köprü, radyo |
 | `remote-server/` | Uzak sunucu demosu |
+| `android/` | Afetzede Android uygulaması (Kotlin, Jetpack Compose), Play Store dosyaları |
 | `hardware/` | Malzeme listesi, şemalar |
 | `docs/` | Protokol, güvenlik, yol haritası, kurulum, ölçümler, rapor |
 | `scripts/` | Derleme, yükleme, düğüm ve saha analizi betikleri |
