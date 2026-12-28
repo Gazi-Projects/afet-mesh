@@ -186,6 +186,37 @@ def health_summary(db_path):
     return "\n".join(lines)
 
 
+def route_summary(db_path):
+    """Her düğümün raporlarının gateway'e hangi son sekmeden geldiği ve yolun ne zaman değiştiği.
+    Son sekme kaynakla aynıysa doğrudan, farklıysa o düğüm röle olmuştur. Eski veritabanında sütun yoktur."""
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    if "last_hop" not in {r["name"] for r in conn.execute("PRAGMA table_info(messages)")}:
+        conn.close()
+        return ""
+    rows = conn.execute("SELECT src, received_at, last_hop FROM messages WHERE last_hop IS NOT NULL "
+                        "AND (delayed IS NULL OR delayed=0) ORDER BY src, received_at, id").fetchall()
+    conn.close()
+    by_src = {}
+    for r in rows:
+        by_src.setdefault(r["src"], []).append(r)
+    lines = []
+    for src, rs in by_src.items():
+        counts = {}
+        for r in rs:
+            counts[r["last_hop"]] = counts.get(r["last_hop"], 0) + 1
+        sayim = ", ".join(f"{('doğrudan' if h == src else 'düğüm %d üzerinden' % h)}: {n}" for h, n in sorted(counts.items()))
+        lines.append(f"düğüm {src}: {sayim}")
+        prev = None
+        for r in rs:
+            if prev is not None and r["last_hop"] != prev["last_hop"]:
+                a = "doğrudan" if prev["last_hop"] == src else f"düğüm {prev['last_hop']}"
+                b = "doğrudan" if r["last_hop"] == src else f"düğüm {r['last_hop']}"
+                lines.append(f"  {time.strftime('%H:%M:%S', time.localtime(r['received_at']))} yol değişti: {a} -> {b}")
+            prev = r
+    return "\n".join(lines)
+
+
 def field_summary(db_path):
     """Saha defterinden (/saha sayfası): duraklardaki RSSI ve röle kesme/takma sonrası iyileşme süreleri.
     Durak: kayıttan 30 sn önce ile 90 sn sonra arasında o düğümden gelen raporların sayısı ve RSSI ortalaması.
@@ -260,6 +291,9 @@ def main():
     hs = health_summary(argv[0])
     if hs:
         print("--- düğüm sağlığı (son rapor) ---\n" + hs)
+    rt = route_summary(argv[0])
+    if rt:
+        print("--- yol (son sekme) ---\n" + rt)
     fs = field_summary(argv[0])
     if fs:
         print("--- saha defteri ---\n" + fs)

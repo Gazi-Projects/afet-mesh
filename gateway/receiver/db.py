@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS messages (
     received_at REAL NOT NULL,
     kind INTEGER NOT NULL,
     x INTEGER, y INTEGER, battery INTEGER, code INTEGER, text TEXT,
-    rssi REAL, snr REAL, delayed INTEGER, people INTEGER, node_pos INTEGER, lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER
+    rssi REAL, snr REAL, delayed INTEGER, people INTEGER, node_pos INTEGER, lat REAL, lon REAL, sats INTEGER, still_s INTEGER, bus_mv INTEGER, cur_ma INTEGER,
+    last_hop INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_messages_src ON messages(src);
 CREATE TABLE IF NOT EXISTS alarms (
@@ -115,7 +116,7 @@ class Database:
                   ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER"), ("fix_at", "REAL")],
         "health_samples": [("wdt_reset", "INTEGER")],
         "messages": [("delayed", "INTEGER"), ("people", "INTEGER"), ("node_pos", "INTEGER"), ("snr", "REAL"), ("lat", "REAL"), ("lon", "REAL"), ("sats", "INTEGER"), ("still_s", "INTEGER"),
-                     ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER")],
+                     ("bus_mv", "INTEGER"), ("cur_ma", "INTEGER"), ("last_hop", "INTEGER")],
     }
 
     def _migrate(self):
@@ -169,16 +170,17 @@ class Database:
         return self._all("SELECT * FROM nodes ORDER BY node_id")
 
     # ---- mesajlar ----
-    def insert_message(self, uid, src, counter, now, report, rssi=None, snr=None):
+    def insert_message(self, uid, src, counter, now, report, rssi=None, snr=None, last_hop=None):
         # Aynı uid ikinci kez gelirse eklenmez (çift kayıt önleme). Dönüş: yeni satır id'si veya None
+        # last_hop: kareyi gateway'e son ileten düğüm (kaynakla aynıysa doğrudan, değilse röle)
         with self.lock:
             cur = self.conn.execute(
                 "INSERT OR IGNORE INTO messages(uid, src, counter, received_at, kind, x, y, battery, code, text, rssi, snr, "
-                "lat, lon, sats, still_s, bus_mv, cur_ma, delayed, people, node_pos) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "lat, lon, sats, still_s, bus_mv, cur_ma, delayed, people, node_pos, last_hop) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (uid, src, counter, now, report["kind"], report["x"], report["y"], report["battery"],
                  report["code"], report["text"], rssi, snr, report.get("lat"), report.get("lon"), report.get("sats"),
                  report.get("still_s"), report.get("bus_mv"), report.get("cur_ma"), report.get("delayed"), report.get("people"),
-                 None if report.get("node_pos") is None else int(report["node_pos"])))
+                 None if report.get("node_pos") is None else int(report["node_pos"]), last_hop))
             self.conn.commit()
             return cur.lastrowid if cur.rowcount else None
 

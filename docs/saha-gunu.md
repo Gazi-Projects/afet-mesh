@@ -109,7 +109,7 @@ Kayıt üç katmanlıdır. Biri bozulsa diğerleri kalır.
 
 | Katman | Ne kaydeder | Kim | Nerede |
 |---|---|---|---|
-| **1. Otomatik** | Gateway'in aldığı her paket: saat, düğüm, RSSI, SNR, son sekme, konum, güç | Gateway kendisi | Pi: `~/afet-mesh/saha.db`, `saha.csv` |
+| **1. Otomatik** | Gateway'in aldığı her paket: saat, düğüm, RSSI, SNR, son sekme (kareyi gateway'e kimin ilettiği), konum, güç | Gateway kendisi | Pi: `~/afet-mesh/saha.db` (mesajlarda `last_hop` sütunu), `saha.csv` |
 | **2. Saha defteri** | Duraklar ve mesafeleri, röle kesme/takma anları, notlar | Melih (`/saha` sayfası) | Aynı `saha.db` içinde (`field_notes`) |
 | **3. Yedek** | Durak saatleri, telefon konumu, görüş hattı, fotoğraflar | Ayşe (telefon) | Telefonda not ve fotoğraf; günün sonunda ortak klasöre |
 
@@ -132,7 +132,7 @@ Ayşe'nin yedek notu için kalıp (telefonda not uygulaması):
    ```
    python scripts/saha_analiz.py saha.db --kaydet saha1
    ```
-   Çıktılar: `docs/olcumler/veri/saha1.csv` ve `docs/olcumler/grafikler/sekil-saha1.png`. Konsolda mesafeye göre RSSI, teslim oranı, iyileşme süreleri ve saha defteri özeti görünür.
+   Çıktılar: `docs/olcumler/veri/saha1.csv` ve `docs/olcumler/grafikler/sekil-saha1.png`. Konsolda mesafeye göre RSSI, teslim oranı, her düğümün hangi yoldan (doğrudan ya da hangi röle üzerinden) geldiği ve yolun ne zaman değiştiği, iyileşme süreleri ve saha defteri özeti görünür.
 4. CSV'yi ve grafiği commit edin. **`saha.db`'yi commit etmeyin** (içinde güvenlik sayaçları var).
 
 ### Test bittikten sonra (Ayşe)

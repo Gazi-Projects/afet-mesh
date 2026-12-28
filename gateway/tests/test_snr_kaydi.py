@@ -2,6 +2,7 @@
 import os
 import sqlite3
 import tempfile
+from dataclasses import replace
 
 from gateway.receiver.db import Database
 from gateway.receiver.report import encode_field_report
@@ -51,3 +52,15 @@ def test_old_database_gets_snr_columns():
     gw.on_frame(encode(node.seal(1, 1, PacketType.DATA, encode_field_report(1, still_s=3))), rssi=-70, snr=9.0)
     assert db.messages()[0]["snr"] == 9.0
     db.conn.close()
+
+
+def test_last_hop_saved_for_direct_and_relayed():
+    db = Database()
+    gw = Gateway(db, KEY)
+    n2 = Sender(2, KEY, PersistentCounter({}, block=64))
+    n3 = Sender(3, KEY, PersistentCounter({}, block=64))
+    rep = encode_field_report(1, still_s=3)
+    gw.on_frame(encode(n2.seal(1, 1, PacketType.DATA, rep)), rssi=-60)  # doğrudan: son sekme kaynakla aynı
+    gw.on_frame(encode(replace(n3.seal(1, 1, PacketType.DATA, rep), last_hop=4)), rssi=-70)  # düğüm 4 iletti
+    hops = {m["src"]: m["last_hop"] for m in db.messages()}
+    assert hops == {2: 2, 3: 4}

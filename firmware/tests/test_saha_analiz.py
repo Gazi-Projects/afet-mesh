@@ -111,3 +111,27 @@ def test_delayed_reports_excluded(tmp_path):
     c.close()
     samples, _ = sa.load_samples(path)
     assert len(samples) == 2
+
+
+def test_route_summary_shows_hop_change(tmp_path):
+    path = str(tmp_path / "r.db")
+    db = Database(path)
+    rep = {"kind": 1, "x": None, "y": None, "battery": None, "code": 0, "text": ""}
+    # düğüm 3 önce düğüm 4 üzerinden, sonra düğüm 2 üzerinden gelir; düğüm 2 doğrudan
+    for i, (src, hop) in enumerate([(3, 4), (3, 4), (2, 2), (3, 2), (3, 2)]):
+        db.insert_message(f"{src}:{i}", src, i, 1000.0 + i, rep, -70, 8.0, hop)
+    db.conn.close()
+    out = sa.route_summary(path)
+    assert "düğüm 3: düğüm 2 üzerinden: 2, düğüm 4 üzerinden: 2" in out
+    assert "düğüm 2: doğrudan: 1" in out
+    assert "yol değişti: düğüm 4 -> düğüm 2" in out
+
+
+def test_route_summary_old_db_without_column(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "old.db")
+    c = sqlite3.connect(path)
+    c.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, src INTEGER, received_at REAL)")
+    c.commit()
+    c.close()
+    assert sa.route_summary(path) == ""

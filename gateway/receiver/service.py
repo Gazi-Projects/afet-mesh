@@ -157,7 +157,7 @@ class Gateway:
             if report.get("lat") is not None:
                 report["x"], report["y"] = self._to_xy(report["lat"], report["lon"])
             uid = f"{pkt.src}:{counter}"
-            if self.db.insert_message(uid, pkt.src, counter, now, report, rssi, snr):
+            if self.db.insert_message(uid, pkt.src, counter, now, report, rssi, snr, pkt.last_hop):
                 self.db.touch_node(pkt.src, now, rssi, report=report, snr=snr)
                 if report.get("links"):
                     self.db.add_links(now, pkt.src, report["links"])
