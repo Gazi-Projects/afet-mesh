@@ -55,8 +55,8 @@ static uint8_t route_ok = 0, pending = 0;
 static uint32_t last_stm_ms = 0;
 static bool stm_seen = false;
 
-struct Client { uint32_t ip; uint32_t last_ms; };
-static Client clients[8];
+struct PhoneSlot { uint32_t ip; uint32_t last_ms; };
+static PhoneSlot clients[8];
 
 static uint8_t xor_sum(const char *s, size_t n) {
   uint8_t x = 0;
@@ -191,7 +191,7 @@ static void service_slots() {
 // ---- web ----
 static bool client_allowed(uint32_t ip) {
   uint32_t now = millis();
-  Client *slot = nullptr;
+  PhoneSlot *slot = nullptr;
   for (auto &c : clients) {
     if (c.ip == ip) {
       if (now - c.last_ms < CLIENT_GAP_MS) return false;
