@@ -9,6 +9,12 @@ Baz istasyonu ve elektrik altyapısı çöktüğünde STM32 saha/röle düğüml
 
 **[Afet Mesh: İnternetsiz Yardım](https://play.google.com/store/apps/details?id=org.afetmesh.app)** uygulaması afetten önce telefona kurulur. Telefon "Afet-Mesh" Wi-Fi ağını (düğümdeki ESP8266) görünce yardım çağrısını, kişi sayısını, kısa notu ve GPS konumunu düğüme iletir. Yakında düğüm yoksa mesaj telefonda bekler, ağ görününce kendiliğinden gider. İnternetsiz afet rehberi de içerir. Kaynak kodu: [android/](android/), gizlilik politikası: [gizlilik-politikasi.html](https://gazi-projects.github.io/afet-mesh/android/play/gizlilik-politikasi.html).
 
+<p align="center">
+  <img src="docs/img/android/yardim.png" width="220" alt="Durum bildirme ekranı">
+  <img src="docs/img/android/mesajlarim.png" width="220" alt="Ağ bekleyen mesaj">
+  <img src="docs/img/android/rehber.png" width="220" alt="İnternetsiz afet rehberi">
+</p>
+
 ## Özellikler
 - Çok hoplu, self-healing yönlendirme (HELLO, hop-hop ACK, yedek yol)
 - AES-128-CCM ile şifreleme ve doğrulama, tekrar oynatma ve klon tespiti
