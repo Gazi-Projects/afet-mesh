@@ -488,15 +488,27 @@ static void esp_handle_line(const char *line, uint32_t now)
 
 static void esp_poll(uint32_t now)
 {
-    static uint32_t next_stat;
+    static uint32_t next_stat, rx_bytes, last_logged_bytes;
     int c;
     while ((c = esp_uart_read_byte()) >= 0) {
+        rx_bytes++;
         if (afet_help_line_feed(&hline, (char)c) == 1) {
             esp_handle_line(hline.buf, now);
         }
     }
     if (now >= next_stat) {
         next_stat = now + ESP_STAT_PERIOD_MS;
+        /* Hat tanısı: ESP8266'dan bayt geliyor mu (PD9 hattı), bozuk satır var mı. Yalnızca değişince yazılır. */
+        if (rx_bytes != last_logged_bytes) {
+            last_logged_bytes = rx_bytes;
+            log_s("ESP rx bayt ");
+            log_u(rx_bytes);
+            log_s(" bozuk satir ");
+            log_u(esp_bad_lines);
+            log_s(" tasma ");
+            log_u(esp_uart_overruns());
+            log_c('\n');
+        }
         char b[24];
         size_t n = afet_help_stat(node.routing.route.valid, afet_help_pending(&help), b);
         esp_uart_write((const uint8_t *)b, n);

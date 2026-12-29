@@ -52,10 +52,11 @@ GPS ilk konumu (fix) **açık havada** 1-5 dakikada bulur. İç mekânda fix ç�
 ### ESP8266 NodeMCU (yardım portalı), USART3, 9600 baud
 | NodeMCU | STM32 | Not |
 |---|---|---|
-| D5 (GPIO14, NodeMCU'nun RX'i) | **PD8** (STM TX) | |
-| D6 (GPIO12, NodeMCU'nun TX'i) | **PD9** (STM RX) | |
+| D5 (= IO14, yazılımdaki RX hattı) | **PD8** (STM TX) | |
+| D6 (= IO12, yazılımdaki TX hattı) | **PD9** (STM RX) | |
 | GND | GND | **şart** |
 
+- **Dikkat:** NodeMCU'da ayrıca **RX** ve **TX** etiketli pinler vardır (IO3 / IO1). Bunlar USB'ye bağlıdır; telleri oraya takmayın. Teller **D5 (IO14)** ve **D6 (IO12)** pinlerine gider. Yanlış pine takılırsa portal "Düğüm yok" der, STM32'nin PD9 girişine USB'den gelen rastgele baytlar düşer ve tellerle takılıyken kart yazılım yüklemeyi de reddeder.
 - NodeMCU **kendi USB'sinden** beslenir (güç bankası, şarj aleti). STM32'nin 3V pininden beslemeyin: Wi-Fi anlık 300 mA çeker.
 - D3, D4, D8 pinlerine bir şey bağlamayın (NodeMCU açılışta bunlara bakar).
 - Düğüm yazılımı `--esp` ile yüklenmiş olmalı. NodeMCU'da `portal.ino` yüklü olmalı. Telefonda **"Afet-Mesh"** ağı (şifresiz) görünür, sayfa `http://192.168.4.1`.
@@ -137,4 +138,6 @@ Bunların hepsi masada gerçekten karşılaştığımız sorunlar.
 | GPS bayt gönderiyor ama `gps-yok` | Uydu yok (iç mekân) | açık havada 1-5 dk bekleyin |
 | Düğüm rapor yolluyor ama ACK almıyor | Gateway kapalı, uzak ya da düğümün Ra-02'si kesik çalışıyor | panelde düğüm görünüyor mu, logda "modül arızası" var mı bakın |
 | Telefonda "Afet-Mesh" ağı yok | NodeMCU'nun gücü yok ya da portal yüklenmemiş | NodeMCU'yu USB'ye takın; gerekirse `portal.ino`'yu yükleyin |
-| Portal "Düğüm yok" diyor | NodeMCU ↔ STM32 kablosu (D5/D6/GND) ya da düğüm `--esp`'siz yüklü | kabloları ve yazılımı kontrol edin |
+| Portal "Düğüm yok" diyor | NodeMCU ↔ STM32 kablosu (D5/D6/GND) ya da düğüm `--esp`'siz yüklü; teller RX/TX etiketli pinlere takılmış olabilir | teller D5 (IO14) ve D6 (IO12) pinlerinde mi bakın; RX/TX etiketli pinler boş kalmalı |
+| NodeMCU'ya yazılım yüklenmiyor ("Timed out waiting for packet header") | D5/D6 yerine RX/TX pinlerinde tel var ya da yanlış COM portu | telleri çıkarıp yükleyin, doğru portu (Aygıt Yöneticisi) seçin |
+| Düğüm rapor yolluyor ama kuyruk 8'de donuyor, panelde "haber yok" | Ra-02 / yayın durum makinesi takılmış | kartın RESET tuşuna basın |

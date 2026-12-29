@@ -134,10 +134,10 @@ static bool rx_started = false;
 static void handle_stm_line(const char *line) {
   size_t n = strlen(line);
   const char *star = strrchr(line, '*');
-  if (n < 6 || line[0] != '$' || !star || strlen(star) != 3) return;
+  if (n < 6 || line[0] != '$' || !star || strlen(star) != 3) { Serial.printf("<- bozuk(biçim) %s\n", line); return; }
   int h1 = hex_val(star[1]), h2 = hex_val(star[2]);
-  if (h1 < 0 || h2 < 0) return;
-  if (xor_sum(line + 1, (size_t)(star - line - 1)) != (uint8_t)((h1 << 4) | h2)) return;  // bozuk satır atılır
+  if (h1 < 0 || h2 < 0) { Serial.printf("<- bozuk(hex) %s\n", line); return; }
+  if (xor_sum(line + 1, (size_t)(star - line - 1)) != (uint8_t)((h1 << 4) | h2)) { Serial.printf("<- bozuk(toplam) %s\n", line); return; }  // bozuk satır atılır
   last_stm_ms = millis();
   stm_seen = true;
   int a, b;
@@ -155,8 +155,14 @@ static void handle_stm_line(const char *line) {
 }
 
 static void poll_stm() {
+  static uint32_t rx_bytes, last_logged, next_log;
+  if (millis() >= next_log) {
+    next_log = millis() + 5000;
+    if (rx_bytes != last_logged) { last_logged = rx_bytes; Serial.printf("STM rx %u bayt\n", (unsigned)rx_bytes); }
+  }
   while (stm.available()) {
     char c = (char)stm.read();
+    rx_bytes++;
     if (c == '$') {
       rx_started = true;
       rx_len = 0;
@@ -263,6 +269,7 @@ static void handle_captive() {
 void setup() {
   Serial.begin(115200);
   stm.begin(STM_BAUD);
+  stm.enableIntTx(false);  // bayt gönderirken kesme kapalı: Wi-Fi kesmeleri bit zamanlamasını bozmasın
   next_seq = (uint8_t)(RANDOM_REG32 & 0xFF);
   Serial.println("\nAfet Mesh portalı başlıyor");
 
