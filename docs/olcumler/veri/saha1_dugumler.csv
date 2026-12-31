@@ -1,0 +1,7 @@
+# Saha testi 1, 29.12.2026, düğümler kampüse dağıtılmışken (15:30-16:10, Pi saati). Kaynak: Pi gateway.db.
+# rapor: gateway'e ulaşan veri raporu (tür 1 ve 4); dogrudan: son sekmesi kaynağın kendisi olan rapor; vazgecilen: 3 denemede onay alınamayan sekme (sağlık raporu farkı).
+dugum,rapor,dogrudan,rssi_ort_dbm,rssi_min_dbm,rssi_maks_dbm,snr_ort_db,vazgecilen
+2,99,99,-70,-100,-60,9.0,0
+3,108,107,-71,-83,-64,9.8,1
+4,134,128,-74,-92,-63,9.1,6
+5,50,42,-67,-72,-63,9.8,0

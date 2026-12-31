@@ -218,3 +218,23 @@ python scripts/saha_analiz.py gateway.db --kaydet saha1           # menzil, RSSI
 Saha testinde düğümler 24 baytlık raporu GPS konumuyla yollar; analiz betiği her raporun konumundan gateway'e uzaklığı hesaplar, düğümün rapor sayacındaki atlamalardan teslim oranını çıkarır ve RSSI-mesafe noktalarına log-mesafe modelini uydurur (simülasyondaki n = 3,5 ile karşılaştırılır). Böylece menzil ve model kalibrasyonu (adım 26) tek komutla çıkar.
 
 **Sıradaki:** modülleri lehimleyip `gpstest` ve `sensortest` ile doğrulamak, sensörlü `loranode` ile saha testi, ESP8266 (NodeMCU) ile mağdur mesaj arayüzü, TFT ve tuş takımı, üçüncü düğümle 3 sekmeli ve alternatif yollu self-healing testi.
+
+### Faz 5: Saha testi 1 (29 ve 31 Aralık 2026)
+Gazi Üniversitesi kampüsünde, Pi gateway sabit bir noktada; düğümler Taşkent binası, Elektrik binası, ana kampüs (Coffee Lab çevresi) ve aradaki bir noktaya dağıtıldı. Hangi düğümün hangi noktada olduğu kayda geçmedi; saha defterine (`/saha`) kayıt girilmedi. Saatler Pi saatiyle: Pi internetsiz çalıştığı için gerçek saatten kayık olabilir, kendi içinde tutarlıdır. Kaynak: Pi'deki `gateway.db` (çalışırken alınan kopya) ve `saha.csv`. Ham özetler: [saha1_dugumler.csv](olcumler/veri/saha1_dugumler.csv), [saha1_rele.csv](olcumler/veri/saha1_rele.csv).
+
+| Konu | Sonuç |
+|---|---|
+| Kampüs ölçeğinde doğrudan erişim (29.12, 15:30-16:10, 4 düğüm dağıtılmışken) | Dört düğüm de Pi'ye **doğrudan** ulaştı: RSSI ortalaması −67 ile −74 dBm, en zayıf −100 dBm, SNR ≈ 9-10 dB. 391 raporun 376'sı doğrudan, 15'i bir röle üzerinden geldi; 3 denemede onay alınamayan sekme 7 |
+| Uzun süreli çalışma (29.12, 13:36-19:21) | 4 düğüm toplam 1411 rapor; watchdog sıfırlaması yok; sekme teslim oranı %91-100 |
+| Yardım mesajı uçtan uca (telefon → ESP8266 portalı → düğüm 2 → LoRa → Pi) | 29.12'de 14, 31.12'de 10 mesaj; gönderilenlerin hepsi Pi'de kayıtlı (durum, kişi sayısı, metin). Telefon tarafında kaç mesaj gönderildiği ayrıca sayılmadı |
+| Röle geri açılınca ağa dönüş (düğüm 3, 1 tekrar) | Açılıştan **32 sn** sonra ilk veri raporu Pi'ye ulaştı (ilk paket 30 sn); ilk rapor düğüm 2 üzerinden, 13 sn sonra doğrudan yola geçti. Masa ölçümüyle (32 ve 38 sn) uyumlu |
+| Röle kapalıyken diğer düğümler | Düğüm 3 yaklaşık 7 dk kapalıyken düğüm 2, 4 ve 5 doğrudan göndermeyi sürdürdü; onlara bağımlı yol olmadığı için yedek yola geçiş gerekmedi |
+
+**Bulgular**
+- 433 MHz, 10 dBm, SF7 ile kampüs içindeki binalar arası mesafede düğümler gateway'i doğrudan duydu; bu yerleşimde çok sekme çoğunlukla gerekmedi (raporların %97'si doğrudan).
+- Röle kapatma deneyi bu yüzden "kendini onarma"yı değil, rölenin ağa geri dönüş süresini ölçtü. Dönüş süresi açılış, HELLO ile komşu keşfi ve yol kurulmasıyla belirleniyor (yaklaşık 30 sn).
+- Yeniden açılan düğüm önce ilk duyduğu komşuyu (düğüm 2) kullanıp gateway'in HELLO'sunu duyunca doğrudan yola geçti: maliyet tabanlı yol seçimi sahada beklendiği gibi çalıştı.
+
+**Sınırlar:** düğüm-konum eşleşmesi ve mesafeler kayıtlı değil; GPS'li raporların neredeyse hepsi tek noktadan (gateway'e 174-191 m), bu yüzden mesafeye göre RSSI eğrisi ve yol kaybı üssü çıkarılamadı; röle deneyi tek tekrar (n = 1); yedek yola geçiş (asıl self-healing) ölçülmedi.
+
+**Sıradaki saha testi için:** her durak ve röle kesme/takma anı `/saha` sayfasına girilmeli; uzak düğüm gateway'i doğrudan duyamayacağı bir yere (bina arkası, bodrum) konmalı ki röle kesilince yedek yol zorunlu olsun; düğüm başına konum (telefon haritasından) not edilmeli; ölçüm en az 3 kez tekrarlanmalı.

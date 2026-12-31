@@ -1,0 +1,5 @@
+# Saha testi 1, 29.12.2026: röle düğüm 3'ün gücü kesildi, sonra geri verildi. Saatler Pi saatiyle (gerçek saatten kayık olabilir).
+# acilis_an: düğüm 3'ün sağlık raporundaki "açılıştan beri" süresinden hesaplandı. donus_s = ilk_veri - acilis_an.
+# Diğer düğümler (2, 4, 5) bu sırada Pi'ye doğrudan ulaştığı için düğüm 3'e bağımlı değildi: yedek yola geçiş ölçülemedi.
+son_paket_an,acilis_an,ilk_paket_an,ilk_veri_an,ilk_veri_yolu,ilk_dogrudan_an,donus_s
+15:45:55,15:52:39,15:53:09,15:53:11,dugum 2 uzerinden,15:53:24,32
